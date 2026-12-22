@@ -1,9 +1,5 @@
-fastapi
-uvicorn[standard]
-requests
-pandas
-numpy
-scikit-learn
-streamlit
-plotly
-joblib
+fastapi>=0.110
+uvicorn>=0.27
+streamlit>=1.50,<2
+pandas>=2.0
+plotly>=5.20

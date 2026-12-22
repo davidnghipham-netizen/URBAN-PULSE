@@ -1,77 +1,33 @@
-from datetime import datetime, timezone
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
-from .database import init_db, insert_measurement, get_measurements
-from .ml_model import train_model, predict
-from .validation import validate_measurement
+from functools import lru_cache
+from fastapi import FastAPI,HTTPException
+from fastapi.responses import JSONResponse
+from .service import EnvironmentalService
+from .storage import Cache,legacy_audit
 
-app = FastAPI(title="Urban Pulse API", version="1.0")
+app=FastAPI(title="Urban Pulse API",version="3.3")
 
-class Measurement(BaseModel):
-    device_id: str = Field(min_length=1, max_length=50)
-    timestamp: datetime
-    latitude: float
-    longitude: float
-    temperature: float
-    humidity: float = Field(ge=0, le=100)
+@lru_cache(maxsize=1)
+def service():
+    return EnvironmentalService(Cache())
 
-class PredictionRequest(BaseModel):
-    latitude: float
-    longitude: float
-    humidity: float = Field(ge=0, le=100)
-    hour: float = Field(ge=0, le=24)
-    day_of_year: int = Field(ge=1, le=366)
+@app.get("/health")
+def health():
+    return {"status":"ok","version":"3.3"}
 
-@app.on_event("startup")
-def startup():
-    init_db()
+@app.get("/snapshot")
+def snapshot(days:int=7):
+    try:return JSONResponse(content=service().snapshot(days=days))
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
 
-@app.get("/")
-def root():
-    return {"project": "Urban Pulse", "status": "online"}
+@app.post("/refresh")
+def refresh(days:int=7):
+    try:return JSONResponse(content=service().snapshot(days=days,force=True))
+    except ValueError as exc:raise HTTPException(422,str(exc)) from exc
 
-@app.post("/measurements")
-def add_measurement(m: Measurement):
+@app.get("/legacy")
+def legacy():
+    return legacy_audit()
 
-    data = m.model_dump()
-
-    errors = validate_measurement(data)
-
-    if errors:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "message": "Invalid measurement",
-                "errors": errors
-            }
-        )
-
-    data["timestamp"] = data["timestamp"].isoformat()
-
-    measurement_id = insert_measurement(data)
-
-    return {
-        "status": "ok",
-        "id": measurement_id
-    }
-
-@app.get("/measurements")
-def measurements(limit: int = 1000):
-    return get_measurements(min(max(limit, 1), 10000))
-
-@app.post("/train")
-def train():
-    rows = get_measurements(10000)
-    try:
-        metrics = train_model(rows)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    return metrics
-
-@app.post("/predict")
-def make_prediction(req: PredictionRequest):
-    try:
-        value = predict(**req.model_dump())
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    return {"predicted_temperature": value}
+@app.get("/ingestion")
+def ingestion():
+    return service().cache.recent_fetches()

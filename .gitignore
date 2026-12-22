@@ -1,17 +1,20 @@
-# Virtual environment
+# Generated local data and credentials
 .venv/
-
-# Python cache
+venv/
 __pycache__/
 *.py[cod]
-
-# IDE
-.vscode/
-
-# Environment / secrets
 .env
 .env.*
-
-# OS files
+.streamlit/secrets.toml
+data/*
+!data/.gitkeep
+!data/reference_history.csv
+!data/reference_current.csv
+validation/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.joblib
+*.zip
 .DS_Store
-Thumbs.db

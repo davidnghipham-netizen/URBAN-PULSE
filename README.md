@@ -1,122 +1,93 @@
-# Urban Pulse MVP
+# Urban Pulse
+**Urban environmental analytics & flood-adaptation scenarios for existing buildings**
 
-A student research prototype for:
+A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
 
-**Low-cost urban heat monitoring and prediction using IoT + data processing + machine learning.**
+## What it does
 
-## 1. Requirements
+| Module | Features |
+|---|---|
+| Overview | 13 environmental variables, derived heat gap, forecast, descriptive threshold-hour counts |
+| Compare areas | Four study contexts; 7, 14 or 30 complete days; matched-hour summaries, daily trends, clock-hour profiles, Pearson association and CSV |
+| Flood & building adaptation | Road/floor/sill elevations, assumed exterior water level, before/after entrance margins and ceiling clearance |
+| Data & methodology | Variable coverage, source and grid metadata, recent retrieval receipts, CSV exports, archived offline reference, benchmarks and read-only legacy audit |
+| About me | Phạm Đình Nghị's story, Green City experience, engineering questions and inspiration for flood adaptation |
 
-- Windows 10/11
-- Python 3.11+ recommended
-- VS Code recommended
+The project is entirely software-based. It does not require sensors, IoT hardware or a trained ML model.
 
-## 2. Create virtual environment
+## Run
 
-Open PowerShell inside this folder:
+**Windows:** double-click `start.bat` (Python 3.11+; internet required on first installation). It starts the FastAPI service on port 8010 and the Streamlit dashboard on 8510.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
+**Manual/local:**
+```bash
+python -m pip install -r requirements.txt
+python launch.py
 ```
 
-If PowerShell blocks activation, use:
+Dashboard: http://localhost:8510 · API documentation: http://127.0.0.1:8010/docs
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.venv\Scripts\Activate.ps1
-```
+**Standalone dashboard / Streamlit Community Cloud:** choose the repository, branch and `dashboard/app.py` as entrypoint. Streamlit directly calls the shared service layer when the local API URL is not supplied. Dependencies are in the root `requirements.txt`. The same interface and analysis work without separately deploying FastAPI.
 
-## 3. Install packages
-
-```powershell
-pip install -r requirements.txt
-```
-
-## 4. Start backend
-
-From the project root:
-
-```powershell
-uvicorn backend.main:app --reload
-```
-
-Keep this terminal open.
-
-API:
-http://127.0.0.1:8000
-
-Interactive API documentation:
-http://127.0.0.1:8000/docs
-
-## 5. Start simulator
-
-Open a SECOND terminal in the project root, activate the environment again, then:
-
-```powershell
-python sensor/simulator.py
-```
-
-You should see measurements being sent every 10 seconds.
-
-## 6. Start dashboard
-
-Open a THIRD terminal:
-
-```powershell
-streamlit run dashboard/app.py
-```
-
-Streamlit will open the dashboard in your browser.
-
-## 7. Train the model
-
-Let the simulator collect at least 20 observations.
-
-Then open the dashboard and click:
-
-**Train / retrain model**
-
-The backend will train a Random Forest regression model and report:
-
-- MAE
-- RMSE
-- R²
-
-## 8. How the system works
+## Architecture
 
 ```text
-Synthetic sensor
-      ↓
-HTTP POST
-      ↓
-FastAPI
-      ↓
-SQLite
-      ↓
-Pandas
-      ↓
-Random Forest
-      ↓
-Streamlit
-      ↓
-Map + charts
+Open-Meteo Weather     Open-Meteo / CAMS Air Quality
+        |                          |
+        +---- batched / parallel --+
+                       |
+               Validated service
+                       |
+                SQLite cache
+                       |
+         +-------------+-------------+
+         |                           |
+  FastAPI (local)           In-process (hosted)
+         |                           |
+         +-------- Streamlit --------+
 ```
 
-Later, `sensor/simulator.py` can be replaced by the ESP32 node in `sensor/esp32_sensor.ino`.
+The weather and air-quality requests use four coordinates in two parallel batches, with independent persistent caches (15-minute freshness), a validated in-process cache, bounded memoization of normalized analysis windows and failure cooldown. The view can refresh every 60 seconds while open; the manual fetch has a 120-second minimum interval per source. Successful source retrievals are logged in SQLite with UTC receipt time, returned timestamp counts and SHA-256 of the stored payload (last 200 entries). About, archived analysis and the flood geometry calculator do not require a live connection. Missing values are kept missing; timestamps are normalized to ICT and units checked. Historical comparison statistics use matching time keys across all four contexts. Old responses are labelled stale. Source grids can overlap; the project does not claim measurements at exact buildings.
 
-## 9. Important research limitation
+## Flood adaptation method
 
-The simulator deliberately creates synthetic measurements. Therefore, model performance at this stage is NOT evidence that the system can accurately predict real urban temperature.
+All heights are in centimetres relative to the original road.
+- Exterior water elevation = road raise + assumed water depth above the raised road.
+- Entrance threshold = floor elevation + sill; the proposed threshold includes any floor rise and additional barrier.
+- Threshold margin = threshold elevation − exterior water elevation.
+- Remaining ceiling clearance = original clear ceiling height − floor rise.
 
-For a serious research project, collect real measurements from multiple locations and compare the model against a baseline.
+**Illustrative example:** road +40 cm, floor +10 cm, sill 10 cm, water depth 20 cm. The existing entrance margin is −40 cm. Raising the floor by 40 cm and adding a hypothetical 20 cm barrier produces a +20 cm margin, while a 275 cm original clear ceiling height becomes 235 cm. These are assumed geometries, not measured elevations or design recommendations.
 
-## 10. Suggested next research milestones
+At zero assumed depth, no standing water is assumed; geometric margins refer to the raised road datum. Rainfall is shown for context only; it is never converted into street-level flood depth. Hydrology, drainage, structural verification, accessibility and safety certification are outside scope.
 
-1. Replace synthetic data with DHT22/ESP32 measurements.
-2. Calibrate sensors against a reference thermometer.
-3. Collect data for several weeks.
-4. Add weather variables.
-5. Compare linear regression, random forest and neural networks.
-6. Evaluate spatial prediction at locations without sensors.
-7. Investigate power consumption and sampling frequency.
-8. Add anomaly detection for faulty sensors.
+## Data and reproducibility
+
+- [Open-Meteo forecast API](https://open-meteo.com/en/docs)
+- [Open-Meteo air-quality API / Copernicus CAMS](https://open-meteo.com/en/docs/air-quality-api)
+
+The data represent model-derived estimates; the four labels are approximate study contexts carried forward from the prototype, not verified surveyed sites. The global air-quality model has an approximate 45 km grid. Selectable history covers the preceding 7, 14 or 30 complete local days (672, 1,344 or 2,880 distinct time-location records if complete); current and forecast values are not direct observations. The original prototype database is not bundled with the public release or merged with public-source estimates.
+
+See [Methodology and limitations](docs/TECHNICAL_REPORT.md), [Reference validation](docs/REFERENCE_VALIDATION.md) and [Local release validation](docs/VALIDATION.md), and [Quality review](docs/QUALITY_REVIEW.md).
+
+A frozen 30-day reference CSV covers 22 November–21 December 2026 (ICT), retrieved on 22 December. The archived current and history files are explicitly historical; provenance and capture time are embedded. See the reference report for measured coverage and local HTTP timings. These measurements do not establish predictive accuracy or guaranteed performance on another machine.
+
+### Analysis
+- Matched statistics use valid values at all four contexts for identical hourly time keys.
+- Daily summaries require 24 valid matched intervals; rainfall and solar radiation refer to the preceding hour (an interval ending at midnight belongs to the previous day). Incomplete days are omitted.
+- Clock-hour profiles group comparable values by local hour; successive seven-day means are descriptive, not a long-term trend.
+- Pearson correlation requires at least 24 paired finite, non-constant values and is descriptive, not causal.
+- The original prototype database remains separate and is not needed to run the software.
+
+## Test and benchmark
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m unittest discover -s tests -v
+```
+
+With the local application running, use `benchmark.bat` or `python benchmark.py`. It records six HTTP roundtrip times and identifies cached responses. No latency or accuracy claim is made without a measured result.
+
+## Version history
+
+Version 3.3 expands the software-only prototype to 30-day analysis, controlled auto/manual refresh, traceable retrievals, offline reference analysis and transparent comparisons. The previous experimental IoT/ML prototype remains in Git history but is not required for this release.
