@@ -2,6 +2,8 @@ name: Quality checks
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [portfolio-4.0-review]
   workflow_dispatch:
 permissions:
   contents: read

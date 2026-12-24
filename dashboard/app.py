@@ -18,7 +18,7 @@ from backend.evidence import quality_report, evidence_bundle, LABELS
 
 ROOT=Path(__file__).resolve().parents[1]
 API=os.environ.get("URBAN_PULSE_API")
-PAGES=["City explorer","Weather assistant","Overview","Compare areas","Flood & adaptation","Data & methodology","About me"]
+PAGES=["City explorer","Weather assistant","Overview","Compare areas","Flood & adaptation","Data & methodology","Sources & provenance","About me"]
 from dashboard.style import COLOURS, TEXT as FG, MUTED, TEAL, AMBER, BLUE, CHART, CSS
 st.set_page_config(page_title="Urban Pulse",page_icon="🌆",layout="wide",initial_sidebar_state="auto")
 st.markdown(CSS,unsafe_allow_html=True)
@@ -245,7 +245,7 @@ if page in ("Overview","Compare areas","Data & methodology"):
     archive=st.sidebar.radio("Data mode",["Latest model data","Archived reference"],key="dataset_mode")=="Archived reference"
 if page=="Flood & adaptation":
     load_rain=st.sidebar.checkbox("Load rainfall context",value=False,key="rain_context")
-if page not in ("About me","City explorer","Weather assistant") and not archive and load_rain:
+if page not in ("About me","City explorer","Weather assistant","Sources & provenance") and not archive and load_rain:
     auto_refresh=st.sidebar.toggle("Auto-refresh while open",value=False,key="auto_refresh")
     if st.sidebar.button("Fetch latest model data",width="stretch"):
         st.session_state["force_refresh_once"]=True
@@ -262,24 +262,22 @@ if page=="City explorer":
 elif page=="Weather assistant":
     from dashboard.assistant_view import render_assistant
     render_assistant()
+elif page=="Sources & provenance":
+    from dashboard.source_view import render_sources
+    render_sources()
 # The biography is deliberately self-contained, with no network calls.
 elif page=="About me":
     st.title("Phạm Đình Nghị")
     st.caption("Student developer · Ho Chi Minh City, Vietnam")
-    st.write("Urban Pulse is a student-led project about environmental conditions and the adaptation of existing buildings in Ho Chi Minh City.")
     intro,project=st.columns([1.35,1],gap="large")
     with intro:
-        st.subheader("Project origins")
-        st.markdown("**September–October 2026 · Initial prototype**")
-        st.write("The project began as an independent Python prototype using FastAPI, SQLite and Streamlit to explore temperature, humidity and air-quality indicators across four urban contexts.")
-        st.markdown("**September–November 2026 · Green City**")
-        st.write("A school competition on alternative street layouts and pedestrian routes led to a broader question: how do changes to public streets affect the entrances of existing homes and shops?")
-        st.markdown("**December 2026 · Environmental models and building geometry**")
-        st.write("The software was extended to public model data, matched comparisons and an entrance-level scenario inspired by road raising on Đặng Thùy Trâm Street. The scenario tests relative levels, assumptions and retained ceiling height.")
-        st.subheader("Project scope")
-        st.write("Nghị initiated the project, defined the study contexts and building-adaptation questions, and ran local validation. AI assistance was used for implementation, testing, documentation and subsequent interface improvements. The source and commit history document the software's development.")
-        st.caption("The model data are not measurements collected at the four streets; the entrance scenario is illustrative.")
-        st.link_button("View source and development history","https://github.com/davidnghipham-netizen/URBAN-PULSE")
+        st.subheader("Why I started Urban Pulse")
+        st.write("I began Urban Pulse with a question about the city I call home. During Green City, I drew streets and walking routes in Ho Chi Minh City. I kept returning to the few steps between the pavement and someone's front door. When a road is raised, the water may move elsewhere, but the house remains.")
+        st.write("In September 2026, I started a small Python prototype to examine heat and air quality across four urban settings. As the project grew, I wanted to look beyond a single number: where the data came from, what it could tell me, and what it could not.")
+        st.write("I am interested in the ways existing buildings can adapt without losing what is already there. Urban Pulse is a way for me to ask better questions before proposing a solution.")
+        st.subheader("My approach")
+        st.write("I defined the research questions and study contexts and ran local validation. I used AI assistance for implementation, testing, documentation and interface improvements. The calculations and source checks are independent of generative AI. I distinguish model estimates from measurements and regard building scenarios as illustrations, not engineering certifications.")
+        st.link_button("Source code and development history","https://github.com/davidnghipham-netizen/URBAN-PULSE")
     with project:
         with st.container(border=True):
             st.subheader("From street to entrance")

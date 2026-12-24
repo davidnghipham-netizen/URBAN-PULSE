@@ -2,7 +2,7 @@ import io
 import json
 import unittest
 from unittest.mock import Mock
-from backend.assistant import evidence,structured_answer,route,model_answer,ModelBudget
+from backend.assistant import evidence,structured_answer,route,model_answer,ModelBudget,bounded_commentary,ai_share
 from backend.city import CityService,relative_humidity,parse_iem,LiveCityMonitor
 from backend.storage import MemoryCache
 from backend.district_sources import DistrictSources
@@ -46,11 +46,20 @@ class AssistantTests(unittest.TestCase):
         captured=[]
         def opening(req,timeout):
             captured.append(json.loads(req.data))
-            return io.BytesIO(json.dumps({"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"25 °C [weather]"}]}]}).encode())
-        self.assertEqual(model_answer("Weather now",e,"test-key","test-model",ModelBudget(),opener=opening),"25 °C [weather]")
+            return io.BytesIO(json.dumps({"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"Compare the model and station with care."}]}]}).encode())
+        self.assertEqual(model_answer("Weather now",e,"test-key","test-model",ModelBudget(),opener=opening),"Compare the model and station with care.")
         self.assertFalse(captured[0]["store"])
         self.assertNotIn("test-key",str(captured[0]))
         self.assertIn("Do not infer flood depth",captured[0]["instructions"])
+    def test_ai_text_ceiling_and_reject_values(self):
+        base="x"*90
+        self.assertEqual(bounded_commentary(base,"abcdefghij"),"abcdefghij")
+        self.assertAlmostEqual(ai_share(base,"abcdefghij"),.1)
+        self.assertIsNone(bounded_commentary(base,"abcdefghijk"))
+        self.assertIsNone(bounded_commentary(base,"Temp 30"))
+        self.assertIsNone(bounded_commentary(base,"[source]"))
+        self.assertIsNone(bounded_commentary(base,"www.a.io"))
+        self.assertEqual(ai_share(base,None),0)
     def test_model_failure_and_budget(self):
         e=self.ev("Weather now")
         opener=Mock(side_effect=OSError("offline"))

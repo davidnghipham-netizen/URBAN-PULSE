@@ -13,11 +13,23 @@ Create a **new app** at https://share.streamlit.io/ with the following coordinat
 | Main file path | `dashboard/app.py` |
 | Python version (Advanced settings) | 3.12 (tested) |
 | App URL | Choose a new available subdomain; do not replace the existing main deployment |
-| Secrets | None required for the public weather/air model endpoints |
+| Secrets | None required for data mode; for actual generative AI, enable the server-side settings below |
 
 Do not set `URBAN_PULSE_API` to localhost on the hosted app. Do not upload the private legacy database, generated cache, logs, validation folder, .env files or virtual environment. Dependencies are in `requirements.txt`. The review branch and its public CSVs are already available from GitHub.
 
 Official deployment documentation: https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy
+
+## Optional actual AI (server-side secrets only)
+
+In the deployment dashboard Advanced settings → Secrets, add:
+
+```toml
+URBAN_PULSE_AI_ENABLED = "1"
+URBAN_PULSE_AI_MODEL = "gpt-6.1-terra"
+OPENAI_API_KEY = "YOUR_OWN_API_KEY"
+```
+
+Only set a real key through the hosting provider's secure secret settings. Never commit it or paste it in a chat. OpenAI API usage is billable and separate from ChatGPT subscriptions; configure budget limits before public use. With no key or an unavailable model, the deterministic answer remains functional and accurately labelled. A successful live AI test requires a configured key and valid model access. The optional AI note cannot replace calculated facts and is capped at 10% of combined analysis characters (conservative text count).
 
 ## Acceptance checklist
 
@@ -27,6 +39,8 @@ Official deployment documentation: https://docs.streamlit.io/deploy/streamlit-co
 - [ ] Archived reference: all analytic views render without needing provider access.
 - [ ] Flood & adaptation: calculations, hypothetical constraints and reset work without a source connection.
 - [ ] Data & methodology: 30-day archived coverage is 2,880/2,880 distinct keys; evidence ZIP downloads and its file hashes match.
+- [ ] Sources & provenance: nine endpoint status cards, exact URLs, timestamps, stale warnings, export; no invented values.
+- [ ] Weather assistant: deterministic reply and, with a configured key, successful separate model interpretation limited to 10% of combined analysis characters (conservative text count).
 - [ ] About me: project history and assistance disclosure are visible.
 - [ ] Test desktop and mobile viewport; no clipping or unexpected horizontal scrolling.
 - [ ] Main deployment is unchanged. Merge only after owner approval.

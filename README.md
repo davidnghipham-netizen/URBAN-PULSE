@@ -1,4 +1,4 @@
-# Urban Pulse — Portfolio Edition 4.3.0
+# Urban Pulse — Portfolio Edition 4.3.1
 **Urban environmental analytics & flood-adaptation scenarios for existing buildings**
 
 A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
@@ -13,6 +13,7 @@ A student-led software engineering project by Phạm Đình Nghị, developed wi
 | Compare areas | Four study contexts; 7, 14 or 30 complete days; matched-hour summaries, daily trends, clock-hour profiles, Pearson association and CSV |
 | Flood & building adaptation | Road/floor/sill elevations, assumed exterior water level, before/after entrance margins, ceiling clearance and a hypothetical constraint trade-off |
 | Data & methodology | Per-context variable coverage, matched keys, returned grid groups, downloadable evidence ZIP with SHA-256 manifest, offline reference and read-only legacy audit |
+| Sources & provenance | Live retrieval status, source API URLs, provider limits, publication dates and downloadable audit |
 | About me | Phạm Đình Nghị's story, Green City experience, engineering questions and inspiration for flood adaptation |
 
 For the student’s research direction, development history and assistance disclosure, see [Project origins](docs/PROJECT_ORIGINS.md).
@@ -22,6 +23,8 @@ The project is entirely software-based. It does not require sensors, IoT hardwar
 See [District Explorer 4.2 documentation](docs/DISTRICT_EXPLORER.md) for geography, six public data provider families, source provenance and validation. [City Explorer 4.1](docs/CITY_EXPLORER.md) remains historical.
 
 Version 4.3 adds a shared five-minute weather/AWC poller, IEM local station archive, 24-hour airport observation timeline, humidity derivation, a bilingual weather assistant and a visual refresh. Data retrieval frequency is not observation frequency.
+
+Version 4.3.1 keeps the full calculation engine independent of generative AI and limits optional AI interpretation to 10% of combined analysis characters (conservative text count). The source directory displays live provider status and provenance. This runtime limit is not a claim of authorship percentage.
 
 ## Run
 

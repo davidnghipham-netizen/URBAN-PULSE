@@ -27,5 +27,9 @@ def main():
         assert "rule-based" in app.session_state["assistant_chat"][-1]["mode"]
         app.button(key="assistant_clear").click().run();check(app)
         assert app.session_state["assistant_chat"]==[]
+        app.radio(key="navigation").set_value("Sources & provenance").run();check(app)
+        assert app.title[0].value=="Sources & provenance"
+        assert any(m.label=="Data endpoints" and m.value=="9" for m in app.metric)
+        print("PASS: source page and nine endpoint statuses")
         print("PASS: district-to-assistant navigation, selection, question, grounded reply, sources and clear conversation")
 if __name__=="__main__":main()

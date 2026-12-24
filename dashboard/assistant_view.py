@@ -3,7 +3,7 @@ import os
 import time
 import streamlit as st
 from backend.assistant import (MAX_QUESTION, SOURCES, LINKS, ModelBudget, evidence,
-                              model_answer, structured_answer, route)
+                              model_answer, structured_answer, route, ai_share)
 from backend.city import AREAS
 from dashboard.city_view import city_service,extra_service,fmt,status_line
 
@@ -27,8 +27,11 @@ def show_message(item):
         else:
             st.markdown(item["text"])
             st.caption(item["mode"])
-            if item.get("computed") and item["mode"].startswith("AI synthesis"):
-                with st.expander("Calculated evidence · independent of AI wording"):st.markdown(item["computed"])
+            if item.get("ai_note"):
+                with st.container(border=True):
+                    st.caption("Optional AI interpretation · "+item["model"])
+                    st.text(item["ai_note"])
+                    st.caption(f"AI-generated text: {ai_share(item['text'],item['ai_note']):.1%} of conservative analysis character count. Calculated evidence remains unchanged.")
             with st.expander("Evidence sources · nguồn và thời điểm"):
                 for key,src in item["sources"].items():
                     base=key.split(":")[0]
@@ -48,9 +51,9 @@ def render_assistant():
     if "assistant_chat" not in st.session_state:st.session_state["assistant_chat"]=[]
     with right:
         st.selectbox("Study district",list(AREAS),format_func=lambda k:AREAS[k][0],key="assistant_district")
-        if key:st.success("AI synthesis available · "+model)
+        if key:st.success("AI interpretation configured · "+model)
         else:st.info("Evidence mode · deterministic analysis. Generative AI requires a configured server API key.")
-        st.caption("Public weather data only. If AI is enabled, your question and public evidence are sent to the model provider. Do not enter personal information.")
+        st.caption("AI is limited to optional qualitative commentary (≤10% of analysis text, conservatively counted). Public weather data only. If AI is enabled, your question and public evidence are sent to the model provider. Do not enter personal information.")
         if st.button("Clear conversation",width="stretch",key="assistant_clear"):
             st.session_state["assistant_chat"]=[];st.rerun()
         st.subheader("Live data context")
@@ -80,7 +83,7 @@ def render_assistant():
             if time.monotonic()-last<2:st.warning("Please wait two seconds between questions.");return
             st.session_state["assistant_last"]=time.monotonic()
             history=[x["text"] for x in st.session_state["assistant_chat"] if x["role"]=="user"]
-            e=None;computed=None
+            e=None;computed=None;ai_note=None
             with st.spinner("Retrieving and analysing public weather evidence…"):
                 try:
                     e=evidence(city_service(),extra_service(),question,st.session_state["assistant_district"])
@@ -89,11 +92,11 @@ def render_assistant():
                     mode="Evidence engine · rule-based analysis"
                     if key:
                         answer=model_answer(question,e,key,model,budget(),history=history)
-                        if answer:reply=answer;mode="AI synthesis · "+model
+                        if answer:ai_note=answer;mode="Evidence engine · optional AI interpretation below"
                         else:mode="Evidence engine · AI unavailable or rate limit reached"
                 except (OSError,ValueError,TypeError,KeyError):
                     reply="Weather evidence could not be analysed. Please try again later. No values have been invented."
                     mode="Unavailable"
-            item={"role":"assistant","text":reply,"mode":mode,"sources":e["sources"] if e else {},"generated":e["generated_utc"] if e else "—","computed":computed}
+            item={"role":"assistant","text":reply,"mode":mode,"sources":e["sources"] if e else {},"generated":e["generated_utc"] if e else "—","computed":computed,"ai_note":ai_note,"model":model}
             st.session_state["assistant_chat"]=(st.session_state["assistant_chat"]+[{"role":"user","text":question},item])[-20:]
             st.rerun()
