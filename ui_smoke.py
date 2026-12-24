@@ -6,6 +6,7 @@ from streamlit.testing.v1 import AppTest
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 app=AppTest.from_file(str(ROOT/"dashboard"/"app.py"),default_timeout=75)
+app.session_state["navigation"]="Overview"
 app.run()
 pages=("Overview","Compare areas","Flood & adaptation","Data & methodology","About me")
 def check():

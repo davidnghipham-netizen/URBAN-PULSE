@@ -18,7 +18,7 @@ from backend.evidence import quality_report, evidence_bundle, LABELS
 
 ROOT=Path(__file__).resolve().parents[1]
 API=os.environ.get("URBAN_PULSE_API")
-PAGES=["Overview","Compare areas","Flood & adaptation","Data & methodology","About me"]
+PAGES=["City explorer","Overview","Compare areas","Flood & adaptation","Data & methodology","About me"]
 from dashboard.style import COLOURS, TEXT as FG, MUTED, TEAL, AMBER, BLUE, CHART, CSS
 st.set_page_config(page_title="Urban Pulse",page_icon="🌆",layout="wide",initial_sidebar_state="auto")
 st.markdown(CSS,unsafe_allow_html=True)
@@ -244,7 +244,7 @@ if page in ("Overview","Compare areas","Data & methodology"):
     archive=st.sidebar.radio("Data mode",["Latest model data","Archived reference"],key="dataset_mode")=="Archived reference"
 if page=="Flood & adaptation":
     load_rain=st.sidebar.checkbox("Load rainfall context",value=False,key="rain_context")
-if page!="About me" and not archive and load_rain:
+if page not in ("About me","City explorer") and not archive and load_rain:
     auto_refresh=st.sidebar.toggle("Auto-refresh while open",value=False,key="auto_refresh")
     if st.sidebar.button("Fetch latest model data",width="stretch"):
         st.session_state["force_refresh_once"]=True
@@ -254,8 +254,12 @@ st.sidebar.divider()
 st.sidebar.caption(f"Phạm Đình Nghị · v{__version__}")
 st.sidebar.caption("Model estimates · not on-site measurements")
 
+# The city explorer has its own cache and independent feeds.
+if page=="City explorer":
+    from dashboard.city_view import render_city
+    render_city()
 # The biography is deliberately self-contained, with no network calls.
-if page=="About me":
+elif page=="About me":
     st.title("Phạm Đình Nghị")
     st.caption("Student developer · Ho Chi Minh City, Vietnam")
     st.write("Urban Pulse is a student-led project about environmental conditions and the adaptation of existing buildings in Ho Chi Minh City.")

@@ -28,3 +28,4 @@ jobs:
       - run: python tests/run_ui_regression.py offline
       - run: python tests/run_ui_regression.py standalone
       - run: python tests/run_ui_regression.py http
+      - run: python tests/run_city_ui.py

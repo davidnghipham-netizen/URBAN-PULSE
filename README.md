@@ -1,4 +1,4 @@
-# Urban Pulse — Portfolio Edition 4.0.1
+# Urban Pulse — Portfolio Edition 4.1.0
 **Urban environmental analytics & flood-adaptation scenarios for existing buildings**
 
 A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
@@ -16,6 +16,8 @@ A student-led software engineering project by Phạm Đình Nghị, developed wi
 For the student’s research direction, development history and assistance disclosure, see [Project origins](docs/PROJECT_ORIGINS.md).
 
 The project is entirely software-based. It does not require sensors, IoT hardware or a trained ML model.
+
+See [City Explorer documentation](docs/CITY_EXPLORER.md) for map provenance, source limits and the five-minute refresh design.
 
 ## Run
 
@@ -101,6 +103,7 @@ python -m unittest discover -s tests -v
 python tests/run_ui_regression.py offline
 python tests/run_ui_regression.py standalone
 python tests/run_ui_regression.py http
+python tests/run_city_ui.py
 ```
 
 The three UI regression modes use an unavailable backend or explicitly synthetic fixtures and isolated temporary databases; they do not provide environmental evidence. To exercise the live standalone application, run `python ui_smoke.py` with internet access.
@@ -108,6 +111,8 @@ The three UI regression modes use an unavailable backend or explicitly synthetic
 With the local application running, use `benchmark.bat` or `python benchmark.py`. It records six HTTP roundtrip times and identifies cached responses. No latency or accuracy claim is made without a measured result.
 
 ## Version history
+
+Version 4.1.0 adds a geographic central HCMC explorer, hover and click navigation, eight local profiles, compact five-minute public feed checks, an independent airport observation, and daily historical/forecast series. The original four study contexts and frozen reference data remain unchanged.
 
 Version 4.0.1 polishes the five-page UI, adds a responsive layout and real archived temperature chart, makes grid/coverage diagnostics easier to read, adds scenario reset, a bounded memory-cache fallback, and alternate local ports.
 
