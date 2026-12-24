@@ -1,4 +1,4 @@
-# Urban Pulse
+# Urban Pulse — Portfolio Edition 4.0
 **Urban environmental analytics & flood-adaptation scenarios for existing buildings**
 
 A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
@@ -9,8 +9,8 @@ A student-led software engineering project by Phạm Đình Nghị, developed wi
 |---|---|
 | Overview | 13 environmental variables, derived heat gap, forecast, descriptive threshold-hour counts |
 | Compare areas | Four study contexts; 7, 14 or 30 complete days; matched-hour summaries, daily trends, clock-hour profiles, Pearson association and CSV |
-| Flood & building adaptation | Road/floor/sill elevations, assumed exterior water level, before/after entrance margins and ceiling clearance |
-| Data & methodology | Variable coverage, source and grid metadata, recent retrieval receipts, CSV exports, archived offline reference, benchmarks and read-only legacy audit |
+| Flood & building adaptation | Road/floor/sill elevations, assumed exterior water level, before/after entrance margins, ceiling clearance and a hypothetical constraint trade-off |
+| Data & methodology | Per-context variable coverage, matched keys, returned grid groups, downloadable evidence ZIP with SHA-256 manifest, offline reference and read-only legacy audit |
 | About me | Phạm Đình Nghị's story, Green City experience, engineering questions and inspiration for flood adaptation |
 
 The project is entirely software-based. It does not require sensors, IoT hardware or a trained ML model.
@@ -25,7 +25,7 @@ python -m pip install -r requirements.txt
 python launch.py
 ```
 
-Dashboard: http://localhost:8510 · API documentation: http://127.0.0.1:8010/docs
+Dashboard: http://localhost:8510 · API documentation: http://127.0.0.1:8010/docs · Coverage diagnostics: http://127.0.0.1:8010/quality?days=30
 
 **Standalone dashboard / Streamlit Community Cloud:** choose the repository, branch and `dashboard/app.py` as entrypoint. Streamlit directly calls the shared service layer when the local API URL is not supplied. Dependencies are in the root `requirements.txt`. The same interface and analysis work without separately deploying FastAPI.
 
@@ -79,15 +79,32 @@ A frozen 30-day reference CSV covers 22 November–21 December 2026 (ICT), retri
 - Pearson correlation requires at least 24 paired finite, non-constant values and is descriptive, not causal.
 - The original prototype database remains separate and is not needed to run the software.
 
+## Portfolio Edition reproducibility
+
+Under **Data & methodology**, choose the latest model data or the frozen reference, then download the research evidence ZIP. It contains normalized current/history CSVs, exact coverage counts including matched hours, returned model-coordinate groups, quality JSON, and a manifest with SHA-256 and byte counts. Verification detects changes to the included files, not provider authenticity. Neither the raw cache nor the private legacy database is included.
+
+The frozen reference retains its original public CSV bytes; SHA-256 is checked before the archived data are loaded. The interface exposes when all four requested points return the same model-coordinate pair rather than implying street-level measurements. Overview also supports the offline reference.
+
+The geometry trade-off explores a user-selected target threshold margin, retained ceiling-height assumption and barrier-height limit. It enumerates sampled floor rises and the additional barrier height required by those assumptions; it is not a design optimizer, code-compliance assessment or safety recommendation.
+
+See [Portfolio Edition audit and validation](docs/PORTFOLIO_4_AUDIT.md) for results specific to version 4.0. The earlier 3.3 validation reports remain historical.
+
 ## Test and benchmark
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
+python tests/run_ui_regression.py offline
+python tests/run_ui_regression.py standalone
+python tests/run_ui_regression.py http
 ```
+
+The three UI regression modes use an unavailable backend or explicitly synthetic fixtures and isolated temporary databases; they do not provide environmental evidence. To exercise the live standalone application, run `python ui_smoke.py` with internet access.
 
 With the local application running, use `benchmark.bat` or `python benchmark.py`. It records six HTTP roundtrip times and identifies cached responses. No latency or accuracy claim is made without a measured result.
 
 ## Version history
+
+Version 4.0 adds auditable coverage, explicit shared-grid diagnostics, versioned research evidence exports, archived-reference integrity checks, an entrance-geometry constraint exploration and automated UI regression coverage.
 
 Version 3.3 expands the software-only prototype to 30-day analysis, controlled auto/manual refresh, traceable retrievals, offline reference analysis and transparent comparisons. The previous experimental IoT/ML prototype remains in Git history but is not required for this release.

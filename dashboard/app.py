@@ -11,7 +11,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from backend.analytics import SITES, WEATHER_FIELDS, AIR_FIELDS, HISTORY_WINDOWS, common_hourly_summary, flood_scenario, adaptation_options, daily_series, diurnal_profile, paired_association, period_change, threshold_hours
+from backend.analytics import SITES, WEATHER_FIELDS, AIR_FIELDS, HISTORY_WINDOWS, common_hourly_summary, flood_scenario, adaptation_options, daily_series, diurnal_profile, paired_association, period_change, threshold_hours, adaptation_frontier
+
+from backend import __version__
+from backend.evidence import quality_report, evidence_bundle, LABELS
 
 ROOT=Path(__file__).resolve().parents[1]
 API=os.environ.get("URBAN_PULSE_API")
@@ -64,30 +67,10 @@ def snapshot_data(days):
 
 @st.cache_data(show_spinner=False)
 def archived_snapshot(days):
-    """A fixed reference is explicitly selected, never presented as live."""
-    h=pd.read_csv(ROOT/"data"/"reference_history.csv")
-    c=pd.read_csv(ROOT/"data"/"reference_current.csv")
-    if h.empty or c.empty:
-        raise ValueError("Empty reference")
-    last=pd.to_datetime(h["time"]).max().normalize()
-    first=last-pd.Timedelta(days=days-1)
-    h=h[pd.to_datetime(h["time"])>=first]
-    def clean(frame):
-        return frame.astype(object).where(pd.notna(frame),None).to_dict("records")
-    rows=[]
-    for name,coords in SITES.items():
-        current=clean(c[c["site"]==name])
-        item=current[0] if current else {}
-        hist=clean(h[h["site"]==name][["time"]+[k for k in (*WEATHER_FIELDS,*AIR_FIELDS,"heat_gap_c") if k in h.columns]])
-        rows.append({**item,"site":name,"latitude":coords[0],"longitude":coords[1],
-                     "history":hist,"forecast":[],"next_24h_precipitation_mm":None,
-                     "weather_grid":{"lat":item.get("weather_grid_lat"),"lon":item.get("weather_grid_lon")},
-                     "air_grid":{"lat":item.get("air_grid_lat"),"lon":item.get("air_grid_lon")}})
-    first_item=rows[0]
-    return {"sites":rows,"weather":{"status":"archive","fetched_at_utc":first_item.get("weather_retrieved_utc")},
-            "air":{"status":"archive","fetched_at_utc":first_item.get("air_retrieved_utc")},
-            "history_days":days,"expected_rows":days*24*len(SITES),"history_start":first.date().isoformat(),
-            "history_end":last.date().isoformat(),"processing_ms":None}
+    """A frozen reference is integrity-checked and never presented as live."""
+    from backend.reference import load_reference
+    return load_reference(days)
+
 
 @st.cache_data(ttl=120,show_spinner=False)
 def audit_data():
@@ -159,7 +142,10 @@ def get_snapshot(days,archive=False,force=False):
         with st.spinner("Retrieving environmental data…"):
             return snapshot_data(days)
     except Exception:
-        st.warning("The local data service is unavailable. The flood-scenario calculator and About page still work.")
+        if archive:
+            st.warning("The archived reference could not be loaded or did not pass its integrity check. No archived results are shown.")
+        else:
+            st.warning("The data service is unavailable. Select Archived reference for reproducible historical analysis, or use the offline scenario calculator.")
         return {"sites":[],"weather":{"status":"unavailable"},"air":{"status":"unavailable"},"history_days":days,"expected_rows":24*days*len(SITES)}
 
 
@@ -251,7 +237,7 @@ def sensitivity_figure(road,floor,sill,raise_floor,barrier,clearance,depth):
 
 
 st.sidebar.markdown("## Urban Pulse")
-st.sidebar.caption("Ho Chi Minh City · Environmental analytics")
+st.sidebar.caption(f"Ho Chi Minh City · Portfolio Edition {__version__}")
 page=st.sidebar.radio("Explore",PAGES,key="navigation",label_visibility="collapsed")
 st.sidebar.divider()
 if page in ("Overview","Flood & adaptation"):
@@ -264,7 +250,7 @@ load_rain=True
 auto_refresh=False
 if page in ("Compare areas","Data & methodology","Flood & adaptation"):
     window_days=st.sidebar.selectbox("History window",HISTORY_WINDOWS,index=2,format_func=lambda n:f"{n} complete days",key="history_window")
-if page in ("Compare areas","Data & methodology"):
+if page in ("Overview","Compare areas","Data & methodology"):
     archive=st.sidebar.radio("Data mode",["Latest model data","Archived reference"],key="dataset_mode")=="Archived reference"
 if page=="Flood & adaptation":
     load_rain=st.sidebar.checkbox("Load rainfall context",value=False,key="rain_context")
@@ -319,6 +305,7 @@ else:
         site_note="The labels are approximate sampling contexts from the original prototype, not surveyed sites. Nearby locations may share model grid cells."
         if page=="Overview":
             st.title("Urban environment")
+            if archive: st.caption("Frozen research reference · forecasts are intentionally unavailable")
             st.caption(f"{location} · requested coordinate {SITES[location][0]:.4f}° N, {SITES[location][1]:.4f}° E · Ho Chi Minh City")
             sources(snap)
             st.caption(f"Weather model time: {stamp(row.get('weather_model_time'))} ICT · Air model time: {stamp(row.get('air_model_time'))} ICT")
@@ -344,13 +331,13 @@ else:
                 st.caption("Radiation is modelled shortwave energy flux; it is not the solar gain of an individual building.")
             main,side=st.columns([1.7,1],gap="large")
             with main:
-                st.subheader("Temperature outlook")
+                st.subheader("Temperature outlook" if not archive else "Archived temperature context")
                 rows=row.get("forecast",[])
                 if rows and any(r.get("temperature_2m") is not None or r.get("apparent_temperature") is not None for r in rows):
                     chart(forecast_chart(rows),340,"Temperature (°C)")
                     st.caption("Next complete hourly intervals · ICT · third-party weather model")
                 else:
-                    st.info("No usable future temperature values available.")
+                    st.info("Forecasts are not part of the frozen archive." if archive else "No usable future temperature values available.")
             with side:
                 st.subheader("Reading the data")
                 gap=row.get("heat_gap_c")
@@ -566,6 +553,41 @@ else:
             st.subheader("Sensitivity to assumed water depth")
             chart(sensitivity_figure(road,floor,sill,raise_floor,barrier,clearance,depth),315,"Threshold margin (cm)","Assumed depth above road (cm)")
             st.caption("The line at zero is the point where the assumed exterior water surface reaches the threshold.")
+            st.subheader("Entrance geometry trade-off")
+            st.caption("Explore how an assumed margin competes with retained ceiling height. The constraints are hypothetical inputs, not building-code requirements.")
+            a,b,c=st.columns(3)
+            target=a.number_input("Assumed target margin (cm)",0,100,0,step=5,key="frontier_margin")
+            min_clearance=b.number_input("Assumed minimum clearance (cm)",100,500,220,step=5,key="frontier_clearance")
+            max_barrier=c.number_input("Assumed barrier limit (cm)",0,150,100,step=5,key="frontier_barrier")
+            tradeoff=adaptation_frontier(road,floor,sill,depth,clearance,min_clearance,target,150,max_barrier)
+            fig=go.Figure()
+            fig.add_trace(go.Scatter(x=[r["floor_raise_cm"] for r in tradeoff],
+                y=[r["minimum_additional_barrier_cm"] for r in tradeoff],mode="lines",
+                line=dict(color=BLUE,width=3),name="Required additional barrier"))
+            matching=[r for r in tradeoff if r["both_geometric_constraints_met"]]
+            if matching:
+                fig.add_trace(go.Scatter(x=[r["floor_raise_cm"] for r in matching],
+                    y=[r["minimum_additional_barrier_cm"] for r in matching],mode="markers",
+                    marker=dict(color=TEAL,size=7),name="Meets selected geometric assumptions",
+                    customdata=[r["remaining_clearance_cm"] for r in matching],
+                    hovertemplate="Floor raise %{x} cm<br>Barrier %{y} cm<br>Retained clearance %{customdata} cm<extra></extra>"))
+            fig.add_hline(y=max_barrier,line_dash="dash",line_color=AMBER,annotation_text="Assumed barrier limit")
+            max_clearance_rise=clearance-min_clearance
+            if 0<=max_clearance_rise<=150:
+                fig.add_vline(x=max_clearance_rise,line_dash="dot",line_color=AMBER,annotation_text="Assumed clearance limit")
+            chart(fig,330,"Required additional barrier (cm)","Hypothetical floor raise (cm)",legend_bottom=True)
+            if not matching:
+                st.info("None of the sampled combinations meets both selected geometric assumptions. Change assumptions to explore the trade-off.")
+            else:
+                st.caption(f"{len(matching)} of {len(tradeoff)} sampled combinations meet the stated geometric assumptions. This does not establish structural, hydraulic or accessibility feasibility.")
+            if depth==0:
+                st.caption("No standing water is assumed; the target is relative to the raised-road datum.")
+            with st.expander("Trade-off calculation table"):
+                st.dataframe(pd.DataFrame(tradeoff),hide_index=True,width="stretch")
+                csv_button("Export geometry trade-off",[{**r,"road_raise_cm":road,"existing_floor_cm":floor,
+                    "sill_cm":sill,"assumed_water_depth_cm":depth,"original_clearance_cm":clearance,
+                    "assumed_target_margin_cm":target,"assumed_minimum_clearance_cm":min_clearance,
+                    "assumed_maximum_barrier_cm":max_barrier} for r in tradeoff],"urban_pulse_geometry_tradeoff.csv")
             csv_button("Export scenario",[{
                 "road_raise_cm":road,"existing_floor_cm":floor,"sill_cm":sill,"assumed_depth_cm":depth,
                 "original_clearance_cm":clearance,"proposed_floor_raise_cm":raise_floor,"barrier_cm":barrier,
@@ -590,25 +612,50 @@ else:
                       "air_grid_lat":item["air_grid"]["lat"],"air_grid_lon":item["air_grid"]["lon"]}
                 current.append({**meta,**{k:v for k,v in item.items() if k not in ("forecast","history","weather_grid","air_grid")}})
                 historical.extend({**meta,**h} for h in item.get("history",[]))
-            fields=(*WEATHER_FIELDS,*AIR_FIELDS)
-            usable=sum(any(r.get(f) is not None for f in fields) for r in historical)
+            report=quality_report(snap)
+            expected=report["expected_rows"]
             a,b,c=st.columns(3)
-            unique_keys=len({(r["site"],r["time"]) for r in historical})
-            expected=snap.get("expected_rows",window_days*24*len(SITES))
-            a.metric("Analyzable rows",f"{usable:,} / {expected:,}")
-            b.metric("Unique time-location keys",str(unique_keys))
-            c.metric("Service processing time",fmt(snap.get("processing_ms")," ms",2))
-            st.caption(f"Maximum historical rows = 4 contexts × {window_days} days × 24 hours. Processing time is service-side, not browser-render latency.")
-            st.subheader("Variable coverage")
-            labels={"temperature_2m":"Temperature","apparent_temperature":"Apparent temperature","precipitation":"Precipitation",
-                    "wind_speed_10m":"Wind speed","relative_humidity_2m":"Relative humidity","pm2_5":"PM2.5","pm10":"PM10","us_aqi":"US AQI",
-                    "dew_point_2m":"Dew point","cloud_cover":"Cloud cover","shortwave_radiation":"Solar radiation","nitrogen_dioxide":"Nitrogen dioxide","ozone":"Ozone"}
-            count=[sum(r.get(f) is not None for r in historical) for f in fields]
-            fig=go.Figure(go.Bar(x=count,y=[labels[f] for f in fields],orientation="h",marker_color=[TEAL]*len(WEATHER_FIELDS)+[BLUE]*len(AIR_FIELDS),
-                              text=count,textposition="auto",showlegend=False,hovertemplate="%{y}: %{x} / "+str(expected)+" values<extra></extra>"))
-            fig.update_xaxes(range=[0,expected*1.06]);fig.update_yaxes(autorange="reversed")
-            chart(fig,480,xlab="Available hourly values")
-            st.dataframe(pd.DataFrame([{"Variable":labels[f],"Valid hours":n,"Missing hours":expected-n,"Coverage (%)":round(100*n/expected,1)} for f,n in zip(fields,count)]),hide_index=True,width="stretch")
+            a.metric("Rows with model values",f"{report['rows_with_numeric_data']:,} / {expected:,}")
+            b.metric("Distinct time-location keys",f"{report['unique_valid_keys']:,} / {expected:,}")
+            c.metric("Missing time-location keys",f"{report['missing_keys']:,}")
+            st.caption("A complete key is not proof that all variables are valid or that the model is accurate.")
+            if report["excluded_rows"]:
+                st.warning("Invalid, duplicate or out-of-window rows were excluded from the evidence export.")
+                st.json(report["excluded_rows"])
+            st.subheader("Coverage by context and variable")
+            matrix=pd.DataFrame(report["coverage"])
+            matrix["variable_label"]=matrix["variable"].map(LABELS)
+            heat=matrix.pivot(index="variable_label",columns="context",values="coverage_pct").reindex(index=list(LABELS.values()),columns=list(SITES))
+            values=heat.to_numpy()
+            fig=go.Figure(go.Heatmap(z=values,x=list(heat.columns),y=list(heat.index),
+                zmin=0,zmax=100,colorscale=[[0,"#273747"],[.55,"#46717b"],[1,"#75ddce"]],
+                colorbar=dict(title="Valid %",ticksuffix="%"),
+                customdata=matrix.pivot(index="variable_label",columns="context",values="valid_hours").reindex(index=heat.index,columns=heat.columns).to_numpy(),
+                hovertemplate="%{y} · %{x}<br>%{z:.1f}% valid<br>%{customdata} hourly values<extra></extra>"))
+            fig.update_yaxes(autorange="reversed")
+            chart(fig,470)
+            st.caption("Each cell counts unique, valid, in-window hours against the full selected history window.")
+            with st.expander("Exact coverage and matched-hour counts"):
+                st.dataframe(matrix[["context","variable_label","valid_hours","expected_hours","coverage_pct","matched_hours_all_contexts"]],hide_index=True,width="stretch")
+            st.subheader("Returned model-grid coordinates")
+            for source,label in (("weather","Weather"),("air","Air quality")):
+                grids=report["returned_grids"][source]
+                st.markdown(f"**{label}: {grids['distinct_coordinates']} distinct coordinate pairs across {grids['known_contexts']} known contexts**")
+                if grids["groups"]:
+                    st.dataframe(pd.DataFrame([{**g,"contexts":", ".join(g["contexts"])} for g in grids["groups"]]),hide_index=True,width="stretch")
+                if grids["known_contexts"]<len(SITES):
+                    st.caption("One or more returned grid coordinates are unavailable.")
+                if grids["distinct_coordinates"]<grids["known_contexts"]:
+                    st.info("Several requested contexts share returned coordinates. These values cannot resolve street-level differences.")
+            st.caption("Distinct returned coordinate pairs do not prove independent observations or street-level accuracy.")
+            st.subheader("Reproducible research export")
+            st.write("Download the normalized public model values, per-context coverage, quality report and SHA-256 manifest together. The ZIP excludes the private legacy database, cache files, logs and credentials.")
+            if report["unique_valid_keys"]:
+                st.download_button("Download research evidence (ZIP)",evidence_bundle(snap),
+                    "urban_pulse_evidence.zip","application/zip",width="stretch",key="evidence_zip")
+            else:
+                st.info("Select an available dataset to export research evidence.")
+            st.caption(f"Service processing time: {fmt(snap.get('processing_ms'),' ms',2)}. This does not measure browser-render latency.")
             a,b=st.columns(2)
             with a: csv_button("Export current snapshot",current,"urban_pulse_current.csv")
             with b: csv_button("Export recent history",historical,"urban_pulse_history.csv")
@@ -651,11 +698,11 @@ else:
                     st.caption(audit.get("note",""))
             report=ROOT/"docs"/"VALIDATION.md"
             if report.is_file():
-                with st.expander("Release validation report"):
+                with st.expander("Historical 3.3 release validation report"):
                     st.markdown(report.read_text(encoding="utf-8"))
             st.caption(site_note)
 
     render_data_page()
 
 st.divider()
-st.caption("Urban Pulse · Phạm Đình Nghị · Student engineering project · v3.3")
+st.caption(f"Urban Pulse · Phạm Đình Nghị · Student engineering project · v{__version__}")
