@@ -1,4 +1,4 @@
-# Urban Pulse — Portfolio Edition 4.1.0
+# Urban Pulse — Portfolio Edition 4.2.0
 **Urban environmental analytics & flood-adaptation scenarios for existing buildings**
 
 A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
@@ -7,6 +7,7 @@ A student-led software engineering project by Phạm Đình Nghị, developed wi
 
 | Module | Features |
 |---|---|
+| District explorer | Ten historical district polygons, one-click profiles, five-minute primary data checks, 30/365-day history, MET Norway forecast comparisons, NASA POWER solar history and SRTM terrain samples |
 | Overview | 13 environmental variables, derived heat gap, forecast, descriptive threshold-hour counts |
 | Compare areas | Four study contexts; 7, 14 or 30 complete days; matched-hour summaries, daily trends, clock-hour profiles, Pearson association and CSV |
 | Flood & building adaptation | Road/floor/sill elevations, assumed exterior water level, before/after entrance margins, ceiling clearance and a hypothetical constraint trade-off |
@@ -17,7 +18,7 @@ For the student’s research direction, development history and assistance discl
 
 The project is entirely software-based. It does not require sensors, IoT hardware or a trained ML model.
 
-See [City Explorer documentation](docs/CITY_EXPLORER.md) for map provenance, source limits and the five-minute refresh design.
+See [District Explorer 4.2 documentation](docs/DISTRICT_EXPLORER.md) for geography, six public data provider families, source provenance and validation. [City Explorer 4.1](docs/CITY_EXPLORER.md) remains historical.
 
 ## Run
 
@@ -111,6 +112,8 @@ The three UI regression modes use an unavailable backend or explicitly synthetic
 With the local application running, use `benchmark.bat` or `python benchmark.py`. It records six HTTP roundtrip times and identifies cached responses. No latency or accuracy claim is made without a measured result.
 
 ## Version history
+
+Version 4.2.0 replaces landmark selection with ten historical district polygons, adds independent MET Norway forecast comparisons, NASA POWER regional solar/weather history and five SRTM elevation samples per district, and organizes the profile into four scientific analysis tabs. Old landmark URLs route to one district; the original datasets remain unchanged.
 
 Version 4.1.0 adds a geographic central HCMC explorer, hover and click navigation, eight local profiles, compact five-minute public feed checks, an independent airport observation, and daily historical/forecast series. The original four study contexts and frozen reference data remain unchanged.
 

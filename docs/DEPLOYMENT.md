@@ -22,7 +22,7 @@ Official deployment documentation: https://docs.streamlit.io/deploy/streamlit-co
 ## Acceptance checklist
 
 - [ ] New review URL opens in an incognito browser without an account.
-- [ ] City explorer: the offline basemap renders, marker hover/click opens area profiles, alternate list and wide view work, current-source status and 30/365-day coverage are visible.
+- [ ] District explorer: hover/click on historical district polygons opens one district, list navigation and old landmark URLs work, local/optional online basemaps, current-source status and 30/365-day coverage are visible. Check all four profile tabs, MET comparison, NASA coverage and SRTM sample counts.
 - [ ] Latest model data: Overview and Compare areas show source status; stale/unavailable sources are labelled.
 - [ ] Archived reference: all analytic views render without needing provider access.
 - [ ] Flood & adaptation: calculations, hypothetical constraints and reset work without a source connection.

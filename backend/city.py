@@ -9,39 +9,7 @@ from .analytics import ICT, number, model_time
 from .service import download, unit_key
 from .storage import create_cache
 
-# Approximate landmark-centred coordinates; not official administrative polygons.
-TOURISM = "https://vietnam.travel/things-to-do/7-must-see-attractions-hcmc/"
-AREAS = {
-    "ben-thanh": ("Bến Thành", "Former District 1", 10.7725, 106.6980, "Historic commercial core",
-        "The market was built on former pond land and remains a central trading landmark.", TOURISM,
-        "Investigate shade, walking exposure and ventilation around market entrances."),
-    "nguyen-hue": ("Nguyễn Huệ", "Former District 1", 10.7744, 106.7030, "Civic and pedestrian axis",
-        "The pedestrian boulevard connects City Hall and the Bạch Đằng riverside.", TOURISM,
-        "Compare open paved spaces and shaded building edges; the model cannot resolve either."),
-    "turtle-lake": ("Hồ Con Rùa", "Former District 3", 10.7826, 106.6959, "Public square and street junction",
-        "International Square contains a modernist fountain and monument dating from the 1960s.",
-        "https://en.wikipedia.org/wiki/Turtle_Lake_%28Ho_Chi_Minh_City%29",
-        "Study pedestrian exposure and tree shade around the square."),
-    "nha-rong": ("Bến Nhà Rồng", "Former District 4", 10.7686, 106.7069, "Historic riverfront",
-        "Built in 1863, the former wharf became a museum associated with Hồ Chí Minh.",
-        "https://vietnamtourism.vn/en/index.php/tourism/items/280",
-        "Survey road and entrance levels separately from river and rainfall conditions."),
-    "cho-lon": ("Chợ Lớn", "Former Districts 5–6 area", 10.7540, 106.6635, "Traditional commercial quarter",
-        "Chợ Lớn developed a distinctive Chinese-Vietnamese trading and architectural heritage.",
-        "https://vietnam.travel/things-to-do/best-ways-explore-cho-lon/",
-        "Investigate shading and ventilation in narrow commercial streets and older shop houses."),
-    "phan-xich-long": ("Phan Xích Long", "Former Phú Nhuận District", 10.7972, 106.6861, "Mixed-use dining streets",
-        "The street developed as a dining destination and was designated a food street in 2024.",
-        "https://www.discoversaigon.vn/en/places/phan-xich-long-food-street",
-        "Consider evening thermal exposure and ventilation for street-facing businesses."),
-    "landmark": ("Landmark 81", "Former Bình Thạnh District", 10.7949, 106.7218, "High-rise riverfront",
-        "The tower was constructed in the 2010s as part of the Vinhomes Central Park development.",
-        "https://dt.gov.vn/data/landmark-81",
-        "Explore urban morphology and wind exposure; flow around individual towers requires local studies."),
-    "palace": ("Dinh Độc Lập", "Former District 1", 10.7772, 106.6954, "Historic civic grounds",
-        "The present palace was designed by Ngô Viết Thụ on the former Norodom Palace site.", TOURISM,
-        "Compare open landscaped spaces and surrounding streets using on-site surveys."),
-}
+from .districts import AREAS
 
 WEATHER = "https://api.open-meteo.com/v1/forecast"
 AIR = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -49,7 +17,8 @@ ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 METAR = "https://aviationweather.gov/api/data/metar"
 WEATHER_FIELDS = {"temperature_2m": ("°C",-90,70), "apparent_temperature": ("°C",-100,100),
                   "relative_humidity_2m": ("%",0,100), "wind_speed_10m": ("km/h",0,500),
-                  "precipitation": ("mm",0,1000)}
+                  "precipitation": ("mm",0,1000),"weather_code":("wmo code",0,99),
+                  "cloud_cover":("%",0,100),"surface_pressure":("hPa",300,1100),"dew_point_2m":("°C",-100,70)}
 AIR_FIELDS = {"pm2_5": ("µg/m³",0,10000), "pm10": ("µg/m³",0,10000), "us_aqi": ("USAQI",0,5000)}
 DAILY_FIELDS = {"temperature_2m_max": ("°C",-90,70), "temperature_2m_min": ("°C",-90,70),
                 "temperature_2m_mean": ("°C",-90,70), "precipitation_sum": ("mm",0,3000)}
@@ -117,7 +86,7 @@ class CityService:
 
     def source(self,key):
         with self.locks[key]:
-            cache_key="city41:"+key
+            cache_key="city42:"+key
             if key not in self.entries:
                 try:
                     old=self.cache.get(cache_key)
@@ -156,6 +125,7 @@ class CityService:
                 row.update({f:number(current.get(f),low,high) for f,(_,low,high) in fields.items()})
                 row[name+"_time"]=model_time(current.get("time"))
                 row[name+"_grid"]=[r.get("latitude"),r.get("longitude")] if r else None
+                if name=="weather":row["weather_interval_seconds"]=number(current.get("interval"),1,86400)
             a,b=row["temperature_2m"],row["apparent_temperature"]
             row["heat_gap"]=round(b-a,2) if a is not None and b is not None else None
             rows.append(row)
@@ -225,3 +195,13 @@ def monthly_weather(rows):
     return [{"month":month,"mean_c":mean(m["temps"]) if m["temps"] else None,
              "rain_mm":sum(m["rain"]) if m["rain"] else None,"temp_days":len(m["temps"]),
              "rain_days":len(m["rain"]),"rows":m["rows"]} for month,m in sorted(months.items())]
+
+# Open-Meteo's documented WMO weather interpretation codes.
+WMO_LABELS={0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Depositing rime fog",
+            51:"Light drizzle",53:"Moderate drizzle",55:"Dense drizzle",56:"Light freezing drizzle",57:"Dense freezing drizzle",
+            61:"Slight rain",63:"Moderate rain",65:"Heavy rain",66:"Light freezing rain",67:"Heavy freezing rain",
+            71:"Slight snow",73:"Moderate snow",75:"Heavy snow",77:"Snow grains",80:"Slight rain showers",
+            81:"Moderate rain showers",82:"Violent rain showers",85:"Slight snow showers",86:"Heavy snow showers",
+            95:"Thunderstorm",96:"Thunderstorm with slight hail",99:"Thunderstorm with heavy hail"}
+def weather_label(code):
+    return WMO_LABELS.get(code,"Unclassified or unavailable")

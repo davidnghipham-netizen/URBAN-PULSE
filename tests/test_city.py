@@ -37,7 +37,7 @@ class CityTests(unittest.TestCase):
             return payload(source)
         self.service=CityService(MemoryCache(),fetch=fetch,clock=lambda:self.now)
 
-    def test_all_eight_areas_and_station_distinct(self):
+    def test_all_districts_and_station_distinct(self):
         x=self.service.current()
         self.assertEqual(set(r["area"] for r in x["areas"]),set(AREAS))
         self.assertEqual(x["station"]["temperature_c"],31)
@@ -68,20 +68,20 @@ class CityTests(unittest.TestCase):
         self.assertEqual(x["sources"]["air"]["status"],"unavailable")
 
     def test_history_forecast_separation_and_coverage(self):
-        h=self.service.history("ben-thanh")
+        h=self.service.history("district-1")
         self.assertEqual(len(h["rows"]),37)
         self.assertEqual(sum(r["period"]=="forecast" for r in h["rows"]),7)
         summary=summarize_days(h["rows"])
         self.assertEqual(summary["temperature_days"],29)
         self.assertEqual(summary["rain_days"],30)
         self.assertEqual(summary["rain_mm"],30)
-        self.service.history("nguyen-hue")
+        self.service.history("district-3")
         self.assertEqual(self.calls["recent"],1)
-        self.now+=21599;self.service.history("ben-thanh")
+        self.now+=21599;self.service.history("district-1")
         self.assertEqual(self.calls["recent"],1)
 
     def test_annual_window_excludes_recent_provider_lag(self):
-        rows=self.service.history("ben-thanh",True)["rows"]
+        rows=self.service.history("district-1",True)["rows"]
         self.assertEqual(len(rows),365)
         self.assertEqual(rows[-1]["date"],"2026-12-17")
         self.assertTrue(all(r["period"]=="historical model" for r in rows))
@@ -99,7 +99,7 @@ class CityTests(unittest.TestCase):
         self.assertEqual(validate("station",rows)[0]["temp"],32)
 
     def test_weather_indicators_and_monthly_coverage(self):
-        rows=self.service.history("ben-thanh")["rows"]
+        rows=self.service.history("district-1")["rows"]
         a=weather_indicators(rows)
         self.assertEqual(a["heat_days"],0);self.assertEqual(a["rain_days"],30)
         self.assertEqual(a["seven_day_change_c"],0)
@@ -111,7 +111,7 @@ class CityTests(unittest.TestCase):
 
     def test_no_history_is_not_zero_rain(self):
         self.fail.add("recent")
-        h=self.service.history("ben-thanh");self.assertEqual(h["rows"],[])
+        h=self.service.history("district-1");self.assertEqual(h["rows"],[])
         self.assertIsNone(summarize_days(h["rows"])["rain_mm"])
 
 if __name__=="__main__":unittest.main()

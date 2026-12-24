@@ -1,5 +1,7 @@
 # Urban Pulse 4.1 — Central HCMC City Explorer
 
+Historical release record. The active review branch now uses [District Explorer 4.2](DISTRICT_EXPLORER.md).
+
 The map represents eight **approximate landmark-centred sampling points**, not the current administrative boundaries, surveyed area averages, or a network of physical sensors. The former district names orient visitors familiar with central Saigon and do not assert the current ward names. Click/tap a marker or use the accessible adjacent area buttons. Hover shows environmental values and their model timestamps. Profiles have shareable URLs with an area identifier, daily history/forecast, local background references, and engineering research questions.
 
 ## Public-source retrieval
