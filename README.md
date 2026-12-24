@@ -1,4 +1,4 @@
-# Urban Pulse — Portfolio Edition 4.0
+# Urban Pulse — Portfolio Edition 4.0.1
 **Urban environmental analytics & flood-adaptation scenarios for existing buildings**
 
 A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
@@ -13,11 +13,15 @@ A student-led software engineering project by Phạm Đình Nghị, developed wi
 | Data & methodology | Per-context variable coverage, matched keys, returned grid groups, downloadable evidence ZIP with SHA-256 manifest, offline reference and read-only legacy audit |
 | About me | Phạm Đình Nghị's story, Green City experience, engineering questions and inspiration for flood adaptation |
 
+For the student’s research direction, development history and assistance disclosure, see [Project origins](docs/PROJECT_ORIGINS.md).
+
 The project is entirely software-based. It does not require sensors, IoT hardware or a trained ML model.
 
 ## Run
 
 **Windows:** double-click `start.bat` (Python 3.11+; internet required on first installation). It starts the FastAPI service on port 8010 and the Streamlit dashboard on 8510.
+
+To run alongside another version, use `start.bat --api-port 8011 --ui-port 8511`.
 
 **Manual/local:**
 ```bash
@@ -27,7 +31,7 @@ python launch.py
 
 Dashboard: http://localhost:8510 · API documentation: http://127.0.0.1:8010/docs · Coverage diagnostics: http://127.0.0.1:8010/quality?days=30
 
-**Standalone dashboard / Streamlit Community Cloud:** choose the repository, branch and `dashboard/app.py` as entrypoint. Streamlit directly calls the shared service layer when the local API URL is not supplied. Dependencies are in the root `requirements.txt`. The same interface and analysis work without separately deploying FastAPI.
+**Standalone dashboard / Streamlit Community Cloud:** choose the repository, branch and `dashboard/app.py` as entrypoint. Streamlit directly calls the shared service layer when the local API URL is not supplied. Dependencies are in the root `requirements.txt`. The same interface and analysis work without separately deploying FastAPI. See [separate review deployment](docs/DEPLOYMENT.md).
 
 ## Architecture
 
@@ -47,7 +51,7 @@ Open-Meteo Weather     Open-Meteo / CAMS Air Quality
          +-------- Streamlit --------+
 ```
 
-The weather and air-quality requests use four coordinates in two parallel batches, with independent persistent caches (15-minute freshness), a validated in-process cache, bounded memoization of normalized analysis windows and failure cooldown. The view can refresh every 60 seconds while open; the manual fetch has a 120-second minimum interval per source. Successful source retrievals are logged in SQLite with UTC receipt time, returned timestamp counts and SHA-256 of the stored payload (last 200 entries). About, archived analysis and the flood geometry calculator do not require a live connection. Missing values are kept missing; timestamps are normalized to ICT and units checked. Historical comparison statistics use matching time keys across all four contexts. Old responses are labelled stale. Source grids can overlap; the project does not claim measurements at exact buildings.
+The weather and air-quality requests use four coordinates in two parallel batches, with independent persistent caches (15-minute freshness), a validated in-process cache, bounded memoization of normalized analysis windows and failure cooldown. The view can optionally refresh every 60 seconds while open (off by default); the manual fetch has a 120-second minimum interval per source. Successful source retrievals are logged in SQLite with UTC receipt time, returned timestamp counts and SHA-256 of the stored payload (last 200 entries). About, archived analysis and the flood geometry calculator do not require a live connection. Missing values are kept missing; timestamps are normalized to ICT and units checked. Historical comparison statistics use matching time keys across all four contexts. Old responses are labelled stale. Source grids can overlap; the project does not claim measurements at exact buildings.
 
 ## Flood adaptation method
 
@@ -87,7 +91,7 @@ The frozen reference retains its original public CSV bytes; SHA-256 is checked b
 
 The geometry trade-off explores a user-selected target threshold margin, retained ceiling-height assumption and barrier-height limit. It enumerates sampled floor rises and the additional barrier height required by those assumptions; it is not a design optimizer, code-compliance assessment or safety recommendation.
 
-See [Portfolio Edition audit and validation](docs/PORTFOLIO_4_AUDIT.md) for results specific to version 4.0. The earlier 3.3 validation reports remain historical.
+See [Portfolio Edition audit and validation](docs/PORTFOLIO_4_AUDIT.md) for results specific to version 4.0. For the latest five-pass review and measured results, see [4.0.1 review record](docs/PORTFOLIO_4_0_1_REVIEW.md). The earlier 3.3 validation reports remain historical.
 
 ## Test and benchmark
 
@@ -104,6 +108,8 @@ The three UI regression modes use an unavailable backend or explicitly synthetic
 With the local application running, use `benchmark.bat` or `python benchmark.py`. It records six HTTP roundtrip times and identifies cached responses. No latency or accuracy claim is made without a measured result.
 
 ## Version history
+
+Version 4.0.1 polishes the five-page UI, adds a responsive layout and real archived temperature chart, makes grid/coverage diagnostics easier to read, adds scenario reset, a bounded memory-cache fallback, and alternate local ports.
 
 Version 4.0 adds auditable coverage, explicit shared-grid diagnostics, versioned research evidence exports, archived-reference integrity checks, an entrance-geometry constraint exploration and automated UI regression coverage.
 

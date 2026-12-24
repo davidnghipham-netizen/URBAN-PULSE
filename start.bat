@@ -21,7 +21,7 @@ if not errorlevel 1 goto launch
 "%PYTHON_EXE%" -m pip install -r requirements.txt
 if errorlevel 1 goto failed
 :launch
-"%PYTHON_EXE%" launch.py
+"%PYTHON_EXE%" launch.py %*
 if errorlevel 1 goto failed
 exit /b 0
 :failed

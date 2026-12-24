@@ -172,6 +172,7 @@ class EnvironmentalService:
         return {"sites":rows,"weather":{k:v for k,v in weather.items() if k!="payload"},
                 "air":{k:v for k,v in air.items() if k!="payload"},
                 "history_days":days,"expected_rows":days*24*len(SITES),
+                "cache_storage":getattr(self.cache,"storage_mode","sqlite"),
                 "history_start":(now.date()-timedelta(days=days)).isoformat(),
                 "history_end":(now.date()-timedelta(days=1)).isoformat(),
                 "snapshot_generated_utc":datetime.now(timezone.utc).isoformat(),

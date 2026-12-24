@@ -4,13 +4,13 @@ from fastapi.responses import JSONResponse
 from . import __version__
 from .service import EnvironmentalService
 from .evidence import quality_report
-from .storage import Cache,legacy_audit
+from .storage import create_cache,legacy_audit
 
 app=FastAPI(title="Urban Pulse API",version=__version__)
 
 @lru_cache(maxsize=1)
 def service():
-    return EnvironmentalService(Cache())
+    return EnvironmentalService(create_cache())
 
 @app.get("/health")
 def health():

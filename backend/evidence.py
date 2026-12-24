@@ -92,13 +92,20 @@ def grid_groups(snapshot, source):
             for (lat,lon),contexts in sorted(grouped.items())]
 
 def quality_report(snapshot):
-    rows, flags = normalized_rows(snapshot)
+    return _quality_report(snapshot, *normalized_rows(snapshot))
+
+def _quality_report(snapshot, rows, flags):
     n = 24 * snapshot["history_days"]
     expected = n * len(SITES)
     coverage = []
-    for field in FIELDS:
-        site_keys = {site:{t for (s,t),row in rows.items() if s==site and row[field] is not None}
-                     for site in SITES}
+    # Build valid timestamp sets in one pass rather than rescanning every row
+    # once per source variable and per requested context.
+    valid = {field:{site:set() for site in SITES} for field in FIELDS}
+    for (site,stamp), row in rows.items():
+        for field in FIELDS:
+            if row[field] is not None:
+                valid[field][site].add(stamp)
+    for field, site_keys in valid.items():
         matched = len(set.intersection(*site_keys.values()))
         for name, keys in site_keys.items():
             coverage.append({"context":name,"variable":field,"valid_hours":len(keys),
@@ -123,8 +130,8 @@ def _csv_bytes(columns, rows):
 
 def evidence_bundle(snapshot):
     """Downloadable, self-describing ZIP of normalized values and their digest manifest."""
-    report=quality_report(snapshot)
-    rows,_=normalized_rows(snapshot)
+    rows, flags=normalized_rows(snapshot)
+    report=_quality_report(snapshot,rows,flags)
     sites={s["site"]: s for s in snapshot.get("sites",[]) if s.get("site") in SITES}
     provenance={}
     for source in SOURCE_FIELDS:
@@ -140,9 +147,10 @@ def evidence_bundle(snapshot):
                            source+"_status":provenance[source]["status"],
                            source+"_retrieved_utc":provenance[source]["fetched_at_utc"]})
         return result
-    columns=list(meta(next(iter(SITES))))
-    history=[{**meta(site),"time_ict":t,**row} for (site,t),row in sorted(rows.items())]
-    current=[{**meta(name),**{f:sites[name].get(f) if f.endswith("_model_time") else number(sites[name].get(f))
+    metadata={name:meta(name) for name in SITES}
+    columns=list(metadata[next(iter(SITES))])
+    history=[{**metadata[site],"time_ict":t,**row} for (site,t),row in sorted(rows.items())]
+    current=[{**metadata[name],**{f:sites[name].get(f) if f.endswith("_model_time") else number(sites[name].get(f))
                               for f in CURRENT_FIELDS}} for name in SITES if name in sites]
     files={
         "history.csv":_csv_bytes(columns+["time_ict",*FIELDS,"heat_gap_c"],history),

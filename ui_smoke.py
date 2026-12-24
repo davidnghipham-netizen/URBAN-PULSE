@@ -38,6 +38,9 @@ for page in pages:
         app.number_input(key="frontier_margin").set_value(20).run();check()
         app.number_input(key="frontier_clearance").set_value(500).run();check()
         assert any("None of the sampled combinations" in msg.value for msg in app.info)
+        app.button(key="scenario_reset").click().run();check()
+        assert app.number_input(key="scenario_depth").value==20
+        assert app.number_input(key="frontier_margin").value==0
     elif page=="Data & methodology":
         app.sidebar.selectbox(key="history_window").set_value(30).run();check()
         app.sidebar.radio(key="dataset_mode").set_value("Archived reference").run();check()

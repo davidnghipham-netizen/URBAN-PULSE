@@ -169,3 +169,46 @@ class SourceAlignmentTests(unittest.TestCase):
         payload=fake_payload("air")
         del payload[0]["hourly"]["pm10"]
         self.assertIs(validate_batch(payload,"air"),payload)
+
+class DeploymentReliabilityTests(unittest.TestCase):
+    def test_missing_hourly_block_is_logged_without_crash(self):
+        from backend.service import EnvironmentalService
+        from backend.storage import Cache
+        from test_core import fake_payload, NOW
+        with tempfile.TemporaryDirectory() as d:
+            cache=Cache(Path(d)/"cache.sqlite3")
+            def fetch(source):
+                payload=fake_payload(source)
+                for row in payload:
+                    row["hourly"]=None
+                return payload
+            snap=EnvironmentalService(cache,fetch).snapshot(NOW)
+            self.assertEqual(snap["weather"]["status"],"live")
+            self.assertEqual(snap["air"]["status"],"live")
+            self.assertEqual(len(cache.recent_fetches()),2)
+            self.assertTrue(all(r["hourly_timestamps"]==0 for r in cache.recent_fetches()))
+            self.assertEqual(snap["sites"][0]["history"],[])
+
+    def test_cache_fallback_and_bounded_receipts(self):
+        from backend.storage import create_cache,MemoryCache
+        from backend.service import EnvironmentalService
+        from test_core import fake_payload, NOW
+        with patch("backend.storage.Cache",side_effect=PermissionError("read only")):
+            cache=create_cache()
+        self.assertIsInstance(cache,MemoryCache)
+        snap=EnvironmentalService(cache,fake_payload).snapshot(NOW,days=30)
+        self.assertEqual(snap["cache_storage"],"memory")
+        self.assertEqual(len(cache.recent_fetches()),2)
+        for i in range(205):
+            cache.put(str(i),[])
+        self.assertEqual(len(cache.recent_fetches(200)),200)
+        self.assertIsNone(cache.get("0"))
+        self.assertIsNotNone(cache.get("204"))
+
+    def test_memory_cache_returns_independent_payloads(self):
+        from backend.storage import MemoryCache
+        cache=MemoryCache()
+        cache.put("weather",[{"hourly":None}])
+        payload=cache.get("weather")[1]
+        payload[0]["hourly"]="changed"
+        self.assertIsNone(cache.get("weather")[1][0]["hourly"])
