@@ -10,7 +10,7 @@ from backend.storage import MemoryCache
 NOW=datetime(2026,12,24,12,tzinfo=ICT).timestamp()
 
 def payload(source):
-    if source=="station":
+    if source in ("station","iem"):
         return [{"icaoId":"VVTS","obsTime":NOW-1800,"temp":31,"dewp":24,"wspd":5}]
     daily=source in ("recent","annual")
     fields=DAILY_FIELDS if daily else WEATHER_FIELDS if source=="weather" else AIR_FIELDS
@@ -44,7 +44,7 @@ class CityTests(unittest.TestCase):
         self.assertAlmostEqual(x["station"]["wind_kmh"],9.3)
         self.assertTrue(all(r["temperature_2m"]==25 for r in x["areas"]))
         self.assertTrue(all(r["air_grid"]==[10.79,106.71] for r in x["areas"]))
-        self.assertEqual(self.calls,Counter(weather=1,air=1,station=1))
+        self.assertEqual(self.calls,Counter(weather=1,air=1,station=1,iem=1))
 
     def test_5_minute_cache_and_independent_fallback(self):
         self.service.current();self.now+=299
@@ -59,7 +59,7 @@ class CityTests(unittest.TestCase):
 
     def test_concurrent_users_fetch_once(self):
         with ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(lambda _:self.service.current(),range(4)))
-        self.assertEqual(self.calls,Counter(weather=1,air=1,station=1))
+        self.assertEqual(self.calls,Counter(weather=1,air=1,station=1,iem=1))
 
     def test_unavailable_not_zero_or_substituted_station(self):
         self.fail.add("air");self.fail.add("station")

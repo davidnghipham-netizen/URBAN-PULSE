@@ -29,3 +29,5 @@ jobs:
       - run: python tests/run_ui_regression.py standalone
       - run: python tests/run_ui_regression.py http
       - run: python tests/run_city_ui.py
+
+      - run: python tests/run_assistant_ui.py

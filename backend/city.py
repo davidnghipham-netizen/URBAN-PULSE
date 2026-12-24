@@ -2,10 +2,15 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from statistics import mean
+from math import exp
+from threading import Event, Thread
 from threading import Lock
+import csv
+from urllib.parse import urlencode
+from urllib.request import Request,urlopen
 import sqlite3
 import time
-from .analytics import ICT, number, model_time
+from .analytics import ICT, number, model_time, local_datetime
 from .service import download, unit_key
 from .storage import create_cache
 
@@ -22,12 +27,21 @@ WEATHER_FIELDS = {"temperature_2m": ("°C",-90,70), "apparent_temperature": ("°
 AIR_FIELDS = {"pm2_5": ("µg/m³",0,10000), "pm10": ("µg/m³",0,10000), "us_aqi": ("USAQI",0,5000)}
 DAILY_FIELDS = {"temperature_2m_max": ("°C",-90,70), "temperature_2m_min": ("°C",-90,70),
                 "temperature_2m_mean": ("°C",-90,70), "precipitation_sum": ("mm",0,3000)}
-TTLS = {"weather":300, "air":300, "station":300, "recent":21600, "annual":86400}
+TTLS = {"weather":300, "air":300, "station":300, "iem":900, "recent":21600, "annual":86400}
+IEM="https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py"
 
 
 def fetch_source(source):
     if source == "station":
-        return download(METAR, {"ids":"VVTS", "format":"json"})
+        return download(METAR, {"ids":"VVTS", "format":"json", "hours":24})
+    if source == "iem":
+        now=datetime.now(timezone.utc);a=now-timedelta(days=2);b=now+timedelta(days=1)
+        params=[("station","VVTS"),("data","tmpc"),("data","dwpc"),("data","sknt"),
+                ("year1",a.year),("month1",a.month),("day1",a.day),("year2",b.year),("month2",b.month),("day2",b.day),
+                ("tz","Etc/UTC"),("format","onlycomma"),("latlon","no"),("elev","no"),
+                ("missing","empty"),("trace","empty"),("direct","no"),("report_type",3),("report_type",4)]
+        with urlopen(Request(IEM+"?"+urlencode(params),headers={"User-Agent":"UrbanPulse/4.3 student research"}),timeout=18) as response:
+            return parse_iem(response.read(500000).decode("utf-8"))
     params = {"latitude":",".join(str(a[2]) for a in AREAS.values()),
               "longitude":",".join(str(a[3]) for a in AREAS.values()),
               "timezone":"Asia/Ho_Chi_Minh"}
@@ -46,11 +60,11 @@ def fetch_source(source):
 def validate(source, payload):
     if not isinstance(payload,list) or not payload:
         raise ValueError("Empty feed")
-    if source == "station":
+    if source in ("station","iem"):
         valid=[r for r in payload if isinstance(r,dict) and r.get("icaoId")=="VVTS" and
                number(r.get("obsTime"),0,4102444800) is not None]
         if not valid: raise ValueError("No valid VVTS METAR")
-        return [max(valid,key=lambda r:r["obsTime"])]
+        return sorted({r["obsTime"]:r for r in valid}.values(),key=lambda r:r["obsTime"],reverse=True)[:120]
     if len(payload)!=len(AREAS): raise ValueError("Unexpected location count")
     daily=source in ("recent","annual")
     kind="daily" if daily else "current"
@@ -86,7 +100,7 @@ class CityService:
 
     def source(self,key):
         with self.locks[key]:
-            cache_key="city42:"+key
+            cache_key=("city43:" if key in ("station","iem") else "city42:")+key
             if key not in self.entries:
                 try:
                     old=self.cache.get(cache_key)
@@ -114,8 +128,8 @@ class CityService:
                 return result("stale" if old else "unavailable",old)
 
     def current(self):
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            sources=dict(zip(("weather","air","station"),pool.map(self.source,("weather","air","station"))))
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            sources=dict(zip(("weather","air","station","iem"),pool.map(self.source,("weather","air","station","iem"))))
         rows=[]
         for i,(key,area) in enumerate(AREAS.items()):
             row={"area":key,"name":area[0],"lat":area[2],"lon":area[3]}
@@ -124,21 +138,24 @@ class CityService:
                 current=r.get("current",{})
                 row.update({f:number(current.get(f),low,high) for f,(_,low,high) in fields.items()})
                 row[name+"_time"]=model_time(current.get("time"))
+                valid=local_datetime(row[name+"_time"])
+                row[name+"_valid_age_seconds"]=round(self.clock()-valid.replace(tzinfo=ICT).timestamp()) if valid is not None else None
                 row[name+"_grid"]=[r.get("latitude"),r.get("longitude")] if r else None
                 if name=="weather":row["weather_interval_seconds"]=number(current.get("interval"),1,86400)
             a,b=row["temperature_2m"],row["apparent_temperature"]
             row["heat_gap"]=round(b-a,2) if a is not None and b is not None else None
             rows.append(row)
-        obs=sources["station"]["payload"]
-        station=None
-        if obs:
-            r=obs[0];obs_time=datetime.fromtimestamp(r["obsTime"],timezone.utc)
-            wind=number(r.get("wspd"),0,300)
-            station={"temperature_c":number(r.get("temp"),-90,70),"dew_point_c":number(r.get("dewp"),-100,70),
-                     "wind_kmh":round(wind*1.852,1) if wind is not None else None,
-                     "observed_utc":obs_time.isoformat(),"observed_ict":obs_time.astimezone(ICT).isoformat(),
-                     "age_seconds":max(0,round(self.clock()-r["obsTime"]))}
-        return {"areas":rows,"station":station,"sources":{k:{f:v for f,v in s.items() if f!="payload"} for k,s in sources.items()}}
+        observations=[station_observation(r,self.clock()) for r in (sources["station"]["payload"] or [])
+                      if 0<=self.clock()-r["obsTime"]<=86400]
+        station=observations[0] if observations else None
+        # Preserve the latest older observation as stale context, never as new data.
+        if station is None and sources["station"]["payload"]:
+            r=sources["station"]["payload"][0]
+            if r["obsTime"]<=self.clock():station=station_observation(r,self.clock())
+        mirror=[station_observation(r,self.clock()) for r in (sources["iem"]["payload"] or [])
+                if 0<=self.clock()-r["obsTime"]<=86400]
+        return {"areas":rows,"station":station,"station_history":observations,"iem_history":mirror,
+                "sources":{k:{f:v for f,v in s.items() if f!="payload"} for k,s in sources.items()}}
 
     def history(self,key,annual=False):
         if key not in AREAS:raise ValueError("Unknown area")
@@ -205,3 +222,51 @@ WMO_LABELS={0:"Clear sky",1:"Mainly clear",2:"Partly cloudy",3:"Overcast",45:"Fo
             95:"Thunderstorm",96:"Thunderstorm with slight hail",99:"Thunderstorm with heavy hail"}
 def weather_label(code):
     return WMO_LABELS.get(code,"Unclassified or unavailable")
+
+
+def relative_humidity(temp,dew):
+    """Magnus approximation; reject physically inconsistent input."""
+    if temp is None or dew is None or dew>temp or temp<=-243.04 or dew<=-243.04:return None
+    return round(100*exp(17.625*dew/(243.04+dew)-17.625*temp/(243.04+temp)),1)
+
+
+def station_observation(r,now):
+    obs=datetime.fromtimestamp(r["obsTime"],timezone.utc)
+    temp=number(r.get("temp"),-90,70);dew=number(r.get("dewp"),-100,70)
+    wind=number(r.get("wspd"),0,300)
+    return {"temperature_c":temp,"dew_point_c":dew,"humidity_pct":relative_humidity(temp,dew),
+            "wind_kmh":round(wind*1.852,1) if wind is not None else None,
+            "observed_utc":obs.isoformat(),"observed_ict":obs.astimezone(ICT).isoformat(),
+            "age_seconds":max(0,round(now-r["obsTime"]))}
+
+
+class LiveCityMonitor:
+    """One daemon per app process. Starts after first city visit; no UI calls."""
+    def __init__(self,service,interval=30):
+        self.service=service;self.interval=interval;self.stop_event=Event()
+        self.thread=Thread(target=self._run,name="urban-pulse-weather",daemon=True)
+        self.thread.start()
+    def _run(self):
+        while not self.stop_event.wait(self.interval):
+            try:self.service.current()
+            except Exception:
+                # A background failure must not terminate polling or alter the original data.
+                continue
+    def stop(self):
+        self.stop_event.set()
+
+
+def parse_iem(content):
+    rows=[]
+    def numeric(v):
+        try:return float(v)
+        except (ValueError,TypeError):return None
+    reader=csv.DictReader(line for line in content.splitlines() if line and not line.startswith("#"))
+    if not {"station","valid","tmpc","dwpc","sknt"}.issubset(reader.fieldnames or []):raise ValueError("Missing IEM CSV columns")
+    for row in reader:
+        if row["station"]!="VVTS":continue
+        try:dt=datetime.strptime(row["valid"],"%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc)
+        except (ValueError,TypeError):continue
+        rows.append({"icaoId":"VVTS","obsTime":dt.timestamp(),"temp":numeric(row["tmpc"]),
+                     "dewp":numeric(row["dwpc"]),"wspd":numeric(row["sknt"])})
+    return validate("iem",rows)

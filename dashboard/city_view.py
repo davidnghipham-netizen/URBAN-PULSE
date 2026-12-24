@@ -2,6 +2,7 @@
 import base64
 import gzip
 import json
+import os
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 from collections import defaultdict
@@ -9,14 +10,16 @@ import pandas as pd
 import plotly.graph_objects as go
 import pydeck as pdk
 import streamlit as st
-from backend.city import AREAS, CityService, summarize_days, weather_indicators, monthly_weather, weather_label
+from backend.city import AREAS, CityService, LiveCityMonitor, summarize_days, weather_indicators, monthly_weather, weather_label
 from dashboard.style import CHART, TEXT, TEAL, AMBER, BLUE
 from backend.districts import GEOGRAPHY,LEGACY_AREAS
 from backend.district_sources import DistrictSources,compare_forecast,summarize_nasa,aware_time
 
 @st.cache_resource(show_spinner=False)
 def city_service():
-    return CityService()
+    service=CityService()
+    if os.environ.get("URBAN_PULSE_BACKGROUND","1")=="1":service.monitor=LiveCityMonitor(service)
+    return service
 
 @st.cache_resource(show_spinner=False)
 def extra_service():
@@ -34,6 +37,10 @@ def set_area(key):
     if key in AREAS:
         st.session_state["city_selected"]=key
         st.query_params["area"]=key
+
+def open_assistant(key):
+    st.session_state["assistant_district"]=key
+    st.session_state["assistant_pending"]=True
 
 def clear_area():
     st.session_state["city_selected"]=None
@@ -88,7 +95,7 @@ def basemap_layers():
 def render_city_map(snapshot):
     st.title("Ho Chi Minh City · District explorer")
     st.caption("Central Saigon • 10 historical district research zones • 2020 boundary geography")
-    st.write("Select one district anywhere inside its boundary to investigate its environmental conditions.")
+    st.markdown('<div class="up-hero"><strong>Saigon, in focus.</strong><span>Select a district to explore its microclimate indicators and environmental evidence.</span></div>',unsafe_allow_html=True)
     weather=snapshot["sources"]["weather"];air=snapshot["sources"]["air"]
     grids={k:{tuple(r[k+"_grid"]) for r in snapshot["areas"] if r[k+"_grid"]} for k in ("weather","air")}
     a,b=st.columns(2)
@@ -158,13 +165,27 @@ def station_context(snapshot):
     if station:
         if src["status"]=="stale" or station["age_seconds"]>7200:
             st.warning("The displayed airport observation is old or the source check failed.")
-        a,b,c=st.columns(3)
+        a,b,c,d=st.columns(4)
         a.metric("Observed air temperature",fmt(station["temperature_c"]," °C"))
         b.metric("Observed dew point",fmt(station["dew_point_c"]," °C"))
         c.metric("Observed wind speed",fmt(station["wind_kmh"]," km/h"))
+        d.metric("Derived humidity",fmt(station.get("humidity_pct")," %",0))
         st.caption(f"Observation: {station['observed_ict'][:16].replace('T',' ')} ICT · airport only, not a measurement at any mapped area.")
     else:
         st.info("No airport observation is currently available. No model value is substituted for it.")
+    history=snapshot.get("station_history",[]);mirror=snapshot.get("iem_history",[])
+    st.caption(status_line("Iowa Environmental Mesonet · VVTS observation archive",snapshot["sources"].get("iem",{})))
+    st.caption(f"Last 24 h: {len(history)} NOAA reports · {len(mirror)} IEM reports. Both report the same station, not two independent sensors. Humidity is derived from temperature and dew point.")
+    if history or mirror:
+        with st.expander("24-hour airport observation history"):
+            fig=go.Figure()
+            for name,rows,color in (("NOAA",history,TEAL),("IEM archive",mirror,AMBER)):
+                rows=list(reversed(rows))
+                if rows:fig.add_trace(go.Scatter(x=[r["observed_ict"] for r in rows],y=[r["temperature_c"] for r in rows],mode="lines+markers",name=name,line=dict(color=color),connectgaps=False))
+            fig.update_layout(height=290,paper_bgcolor=CHART,plot_bgcolor=CHART,font_color=TEXT,yaxis_title="Observed °C",margin=dict(l=10,r=10,t=15,b=10))
+            st.plotly_chart(fig,width="stretch",key="station_history_chart")
+            st.markdown("[IEM station metadata](https://mesonet.agron.iastate.edu/sites/site.php?network=VN__ASOS&station=VVTS)")
+
 
 def plot_history(rows,annual):
     if not rows:
@@ -339,6 +360,7 @@ def render_area(snapshot,key):
     area=AREAS[key];props=GEOGRAPHY[key]["properties"]
     st.button("← Back to district map",key="city_back",on_click=clear_area)
     st.title(area[0])
+    st.button("Ask weather assistant about this district",key="city_assistant",on_click=open_assistant,args=(key,),type="primary")
     st.caption(f"Historical district · {props['area_km2']:.1f} km² approximate polygon area · {area[4]}")
     row=next(r for r in snapshot["areas"] if r["area"]==key)
     source_caption("Open-Meteo weather",snapshot["sources"]["weather"])
@@ -349,6 +371,9 @@ def render_area(snapshot,key):
     c.metric("Humidity",fmt(row["relative_humidity_2m"]," %",0))
     d.metric("PM2.5",fmt(row["pm2_5"]," µg/m³"))
     st.caption(f"Weather valid {row['weather_time'] or 'unavailable'} ICT · Air validity {row['air_time'] or 'unavailable'} ICT")
+    for source in ("weather","air"):
+        age=row.get(source+"_valid_age_seconds")
+        if age is not None and (age>7200 or age < -3600):st.warning(f"{source.title()} model validity differs substantially from current time. Treat these values as time-stamped estimates.")
     st.write("**District context.** "+area[5])
     st.markdown(f"[Local background reference]({area[6]})")
     st.write("**Engineering research question.** "+area[7])
@@ -389,13 +414,15 @@ def render_city():
         key=LEGACY_AREAS.get(key,key)
         st.session_state["city_selected"]=key if key in AREAS else None
         if key in AREAS:st.query_params["area"]=key
-    @st.fragment(run_every="300s")
+    @st.fragment(run_every="60s")
     def refresh():
+        if st.session_state.get("assistant_pending"):
+            st.rerun()
         with st.spinner("Checking public environmental feeds…"):
             snapshot=city_service().current()
         key=st.session_state.get("city_selected")
         if key in AREAS:render_area(snapshot,key)
         else:render_city_map(snapshot)
-        st.caption("Primary sources checked every 5 minutes while page is open. MET Norway follows provider expiry (at least 30 min); history 6 h / 24 h; NASA 24 h; terrain 7 days. No continuous 24/7 collection.")
+        st.caption("Dashboard checks cache every 60 s; weather, air and NOAA feeds fetched at most every 5 min per app process; IEM every 15 min. Background polling continues while the app process runs (unless disabled). Provider observation and model timestamps may update less often. Hosting sleep pauses collection.")
         st.markdown("[Weather](https://open-meteo.com/en/docs) · [CAMS air quality](https://open-meteo.com/en/docs/air-quality-api) · [Historical weather](https://open-meteo.com/en/docs/historical-weather-api) · [METAR](https://aviationweather.gov/data/api/)")
     refresh()

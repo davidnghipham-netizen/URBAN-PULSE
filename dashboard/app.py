@@ -18,7 +18,7 @@ from backend.evidence import quality_report, evidence_bundle, LABELS
 
 ROOT=Path(__file__).resolve().parents[1]
 API=os.environ.get("URBAN_PULSE_API")
-PAGES=["City explorer","Overview","Compare areas","Flood & adaptation","Data & methodology","About me"]
+PAGES=["City explorer","Weather assistant","Overview","Compare areas","Flood & adaptation","Data & methodology","About me"]
 from dashboard.style import COLOURS, TEXT as FG, MUTED, TEAL, AMBER, BLUE, CHART, CSS
 st.set_page_config(page_title="Urban Pulse",page_icon="🌆",layout="wide",initial_sidebar_state="auto")
 st.markdown(CSS,unsafe_allow_html=True)
@@ -226,8 +226,9 @@ def reset_scenario():
         st.session_state.pop(key,None)
 
 
-st.sidebar.markdown("## Urban Pulse")
+st.sidebar.markdown('<div class="up-brand"><span>UP</span><strong>Urban Pulse</strong></div>',unsafe_allow_html=True)
 st.sidebar.caption("Ho Chi Minh City · Environmental analysis")
+if st.session_state.pop("assistant_pending",False):st.session_state["navigation"]="Weather assistant"
 page=st.sidebar.radio("Explore",PAGES,key="navigation",label_visibility="collapsed")
 st.sidebar.divider()
 if page in ("Overview","Flood & adaptation"):
@@ -244,7 +245,7 @@ if page in ("Overview","Compare areas","Data & methodology"):
     archive=st.sidebar.radio("Data mode",["Latest model data","Archived reference"],key="dataset_mode")=="Archived reference"
 if page=="Flood & adaptation":
     load_rain=st.sidebar.checkbox("Load rainfall context",value=False,key="rain_context")
-if page not in ("About me","City explorer") and not archive and load_rain:
+if page not in ("About me","City explorer","Weather assistant") and not archive and load_rain:
     auto_refresh=st.sidebar.toggle("Auto-refresh while open",value=False,key="auto_refresh")
     if st.sidebar.button("Fetch latest model data",width="stretch"):
         st.session_state["force_refresh_once"]=True
@@ -258,6 +259,9 @@ st.sidebar.caption("Model estimates · not on-site measurements")
 if page=="City explorer":
     from dashboard.city_view import render_city
     render_city()
+elif page=="Weather assistant":
+    from dashboard.assistant_view import render_assistant
+    render_assistant()
 # The biography is deliberately self-contained, with no network calls.
 elif page=="About me":
     st.title("Phạm Đình Nghị")

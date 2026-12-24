@@ -15,7 +15,7 @@ from .storage import create_cache
 MET="https://api.met.no/weatherapi/locationforecast/2.0/compact"
 NASA="https://power.larc.nasa.gov/api/temporal/daily/point"
 TERRAIN="https://api.opentopodata.org/v1/srtm90m"
-USER_AGENT="UrbanPulse/4.2 student research (https://github.com/davidnghipham-netizen/URBAN-PULSE)"
+USER_AGENT="UrbanPulse/4.3 student research (https://github.com/davidnghipham-netizen/URBAN-PULSE)"
 NASA_FIELDS={"T2M":("C",-90,70),"PRECTOTCORR":("mm/day",0,3000),"ALLSKY_SFC_SW_DWN":("kW-hr/m^2/day",0,20)}
 MET_FIELDS={"air_temperature":("celsius",-90,70),"relative_humidity":("%",0,100),"wind_speed":("m/s",0,150),"cloud_area_fraction":("%",0,100)}
 
