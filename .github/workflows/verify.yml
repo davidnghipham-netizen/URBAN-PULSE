@@ -1,0 +1,37 @@
+name: Quality checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [portfolio-4.0-review]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: "1"
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python tests/run_ui_regression.py offline
+      - run: python tests/run_ui_regression.py standalone
+      - run: python tests/run_ui_regression.py http
+      - run: python tests/run_city_ui.py
+
+      - run: python tests/run_assistant_ui.py

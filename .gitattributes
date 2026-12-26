@@ -1,0 +1,3 @@
+# Preserve exact bytes of the frozen public reference on all platforms.
+data/reference_history.csv -text
+data/reference_current.csv -text

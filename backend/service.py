@@ -12,6 +12,7 @@ import time
 
 from .analytics import SITES,WEATHER_FIELDS,AIR_FIELDS,MAX_HISTORY_DAYS,HISTORY_WINDOWS,number,thermal_summary,future_hours,rainfall_total,recent_history,model_time,local_datetime
 from .storage import Cache
+from . import __version__
 
 TTL_SECONDS=900
 MANUAL_MIN_SECONDS=120
@@ -23,7 +24,7 @@ CACHE_VERSION="v33:"
 
 
 def download(url,params):
-    request=Request(url+"?"+urlencode(params),headers={"User-Agent":"UrbanPulse-StudentPrototype/3.3"})
+    request=Request(url+"?"+urlencode(params),headers={"User-Agent":f"UrbanPulse-StudentPrototype/{__version__}"})
     with urlopen(request,timeout=15) as response:
         payload=json.load(response)
     if isinstance(payload,dict) and payload.get("error"):
@@ -67,6 +68,12 @@ def validate_batch(payload,source=None):
         if hourly is not None and (not isinstance(hourly,dict) or not isinstance(hourly.get("time"),list)):
             raise ValueError("Invalid hourly response.")
         if source in EXPECTED_UNITS:
+            if isinstance(hourly,dict):
+                # An array with a different length cannot be proven to align with
+                # the timestamp vector. Missing *fields* remain allowed.
+                for field in EXPECTED_UNITS[source]:
+                    if field in hourly and (not isinstance(hourly[field],list) or len(hourly[field])!=len(hourly["time"])):
+                        raise ValueError(f"Hourly values do not align with timestamps for {field}.")
             for kind in ("current","hourly"):
                 data=item.get(kind,{})
                 if not isinstance(data,dict):continue
@@ -165,6 +172,7 @@ class EnvironmentalService:
         return {"sites":rows,"weather":{k:v for k,v in weather.items() if k!="payload"},
                 "air":{k:v for k,v in air.items() if k!="payload"},
                 "history_days":days,"expected_rows":days*24*len(SITES),
+                "cache_storage":getattr(self.cache,"storage_mode","sqlite"),
                 "history_start":(now.date()-timedelta(days=days)).isoformat(),
                 "history_end":(now.date()-timedelta(days=1)).isoformat(),
                 "snapshot_generated_utc":datetime.now(timezone.utc).isoformat(),
