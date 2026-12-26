@@ -7,7 +7,7 @@ from dashboard.city_view import city_service,extra_service
 
 def render_sources():
     st.title("Sources & provenance")
-    st.caption("Public APIs, source code, versioned references and retrieval checks")
+    st.caption("Public APIs, versioned references and retrieval checks")
     st.markdown("**Evidence, not invention.** All weather values come from the listed providers. Python validates and calculates results. The public assistant uses deterministic analysis, without generative AI.")
     district=st.selectbox("MET Norway comparison district",list(AREAS),format_func=lambda k:AREAS[k][0],key="source_district")
     @st.fragment(run_every="60s")
@@ -33,8 +33,10 @@ def render_sources():
                 st.caption(limits)
         st.download_button("Download source audit CSV",pd.DataFrame(rows).to_csv(index=False).encode("utf-8-sig"),"urban_pulse_source_audit.csv","text/csv")
     live()
-    st.subheader("Maps, records and source code")
+    st.subheader("Maps and reference records")
     for name,url,desc in REFERENCE:
+        if name == "Project code and review history":
+            continue
         st.markdown(f"**[{name}]({url})**")
         st.caption(desc)
     st.subheader("Calculation policy")

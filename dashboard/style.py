@@ -15,6 +15,8 @@ CSS = """
 .stApp {background:radial-gradient(ellipse at 85% 0%,#21325b 0%,#0C1428 48%);color:#F1F6FF}
 [data-testid="stHeader"] {background:rgba(12,20,40,.84)}
 [data-testid="stAppDeployButton"] {display:none}
+[data-testid="stHeader"] button[aria-label="source"],
+[data-testid="stHeader"] button[aria-label="edit"] {display:none !important}
 .up-brand {display:flex;align-items:center;gap:12px;font-weight:800;font-size:1.25rem;letter-spacing:-.04em;padding:.8rem 0 .3rem}
 .up-brand span {display:grid;place-items:center;width:42px;height:42px;background:linear-gradient(135deg,#5DEAD1,#8C9AFF);color:#142144;border-radius:14px;font-weight:900;letter-spacing:-.08em}
 .up-hero {background:linear-gradient(115deg,#183958 0%,#293b70 62%,#482d64 100%);border:1px solid #4a669a;border-radius:18px;padding:1.2rem 1.4rem;margin:.3rem 0 .8rem;box-shadow:0 12px 34px #080d1b66}
