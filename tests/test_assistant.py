@@ -23,7 +23,7 @@ class AssistantTests(unittest.TestCase):
         e=self.ev("Nhiệt độ độ ẩm quận 1")
         self.assertEqual(e["districts"][0]["area"],"district-1")
         reply=structured_answer(e)
-        self.assertIn("25.0 °C",reply);self.assertIn("[weather]",reply);self.assertIn("Giới hạn",reply)
+        self.assertIn("25.0 °C",reply);self.assertEqual(e["answer_sources"],["weather"]);self.assertNotIn("Giới hạn",reply);self.assertNotIn("[weather]",reply)
     def test_history_forecast_and_terrain(self):
         e=self.ev("Lịch sử 30 ngày, dự báo mưa và địa hình quận 3")
         self.assertEqual(e["history"]["district-3"]["summary"]["days"],30)
@@ -34,20 +34,63 @@ class AssistantTests(unittest.TestCase):
         e=self.ev("Quan trắc sân bay Tân Sơn Nhất")
         self.assertEqual(len(e["station_history"]),1)
         self.assertEqual(len(e["iem_history"]),1)
-        self.assertIn("Không gộp",structured_answer(e))
+        self.assertIn("cùng trạm",structured_answer(e));self.assertNotIn("Quận 3",structured_answer(e))
     def test_unavailable(self):
         def offline(key):raise OSError("offline")
         self.city=CityService(MemoryCache(),fetch=offline,clock=lambda:NOW)
         reply=structured_answer(self.ev("Nhiệt độ quận 1"))
-        self.assertIn("—",reply);self.assertIn("không khả dụng",reply)
+        self.assertIn("chưa khả dụng",reply)
         self.assertNotIn("0.0 °C",reply)
+    def test_tomorrow_only_and_rain_first(self):
+        e=self.ev("Ngày mai Quận 3 có mưa không?")
+        self.assertEqual([r["date"] for r in e["forecast"]["district-3"]],["2026-12-25"])
+        answer=structured_answer(e)
+        self.assertIn("25/12",answer);self.assertIn("1.0 mm",answer)
+        self.assertNotIn("24/12",answer);self.assertNotIn("Điều kiện hiện tại",answer)
+        self.assertEqual(e["answer_sources"],["recent"])
+    def test_topic_specific_and_english_place_name(self):
+        e=self.ev("How humid is Bình Thạnh?")
+        self.assertEqual(e["language"],"en")
+        self.assertIn("humidity",structured_answer(e))
+        self.assertNotIn("PM2.5",structured_answer(e))
+        self.assertEqual(self.ev("Độ ẩm ở Bình Thạnh?")["intents"],[])
+    def test_comparison_tie_and_uncovered_district(self):
+        answer=structured_answer(self.ev("Quận nào nóng nhất hiện tại?"))
+        self.assertIn("10 khu vực",answer);self.assertIn("cùng giá trị",answer)
+        e=self.ev("Nhiệt độ Quận 7?")
+        self.assertEqual(e["districts"],[])
+        self.assertIn("chưa có dữ liệu riêng",structured_answer(e))
+    def test_air_only_and_no_unrelated_sources(self):
+        e=self.ev("PM2.5 quận 1")
+        reply=structured_answer(e)
+        self.assertIn("PM2.5",reply);self.assertNotIn("nhiệt độ",reply)
+        self.assertEqual(e["answer_sources"],["air"])
+    def test_forecast_does_not_claim_hourly_rain(self):
+        reply=structured_answer(self.ev("Chiều nay có mưa không?"))
+        self.assertIn("chưa thể xác định giờ",reply)
+    def test_greeting_and_unsupported_horizon(self):
+        self.assertIn("Chào bạn",structured_answer(self.ev("Xin chào")))
+        self.assertIn("don't have data",structured_answer(self.ev("Weather in Hanoi tomorrow?")))
+        self.assertIn("don't have data",structured_answer(self.ev("Forecast for the next 14 days")))
+    def test_three_day_outlook(self):
+        e=self.ev("Dự báo 3 ngày tới")
+        self.assertEqual(len(e["forecast"]["district-3"]),3)
+    def test_yesterday_is_not_thirty_days(self):
+        e=self.ev("Hôm qua ở Quận 3 có mưa không?")
+        self.assertEqual(e["history"]["district-3"]["expected"],1)
+        self.assertEqual(e["history"]["district-3"]["summary"]["days"],1)
+        self.assertFalse(e["forecast"])
+    def test_forecast_missing_variable_is_explicit(self):
+        answer=structured_answer(self.ev("Ngày mai độ ẩm ở Quận 3 thế nào?"))
+        self.assertIn("chưa có chỉ số độ ẩm",answer)
+        self.assertNotIn("1.0 mm",answer)
     def test_model_mock_and_privacy(self):
         e=self.ev("Weather now")
         captured=[]
         def opening(req,timeout):
             captured.append(json.loads(req.data))
-            return io.BytesIO(json.dumps({"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"Compare the model and station with care."}]}]}).encode())
-        self.assertEqual(model_answer("Weather now",e,"test-key","test-model",ModelBudget(),opener=opening),"Compare the model and station with care.")
+            return io.BytesIO(json.dumps({"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"Consider local conditions."}]}]}).encode())
+        self.assertEqual(model_answer("Weather now",e,"test-key","test-model",ModelBudget(),opener=opening),"Consider local conditions.")
         self.assertFalse(captured[0]["store"])
         self.assertNotIn("test-key",str(captured[0]))
         self.assertIn("Do not infer flood depth",captured[0]["instructions"])

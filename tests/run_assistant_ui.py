@@ -26,7 +26,9 @@ def main():
         assert "25.0 °C" in app.session_state["assistant_chat"][-1]["text"]
         assert "rule-based" in app.session_state["assistant_chat"][-1]["mode"]
         assert not model_call.called
-        assert any("no API key required" in notice.value for notice in app.success)
+        assert any("Analysis based on current weather feeds" in c.value for c in app.caption)
+        assert "Giới hạn" not in app.session_state["assistant_chat"][-1]["text"]
+        assert set(app.session_state["assistant_chat"][-1]["sources"])=={"weather"}
         app.button(key="assistant_clear").click().run();check(app)
         assert app.session_state["assistant_chat"]==[]
         app.radio(key="navigation").set_value("Sources & provenance").run();check(app)

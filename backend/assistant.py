@@ -1,6 +1,6 @@
 """Read-only weather evidence router and optional, bounded language-model synthesis."""
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import json
 import re
 import time
@@ -29,39 +29,72 @@ def folded(value):
     return "".join(c for c in unicodedata.normalize("NFD",value.lower().replace("đ","d")) if unicodedata.category(c)!="Mn")
 
 
+def _words(q,*words):
+    return any(re.search(r"\b"+re.escape(w)+r"\b",q) for w in words)
+
+
+def _topic(q):
+    has=lambda *w:_words(q,*w)
+    topics=[]
+    for name,words in (
+        ("temperature",("temperature","nhiet do","nong","lanh","hot","heat","hottest","coolest","mat nhat","nong nhat","feels like","cam nhan","oi buc","oi")),
+        ("humidity",("humidity","humid","do am","am uot","oi buc")),
+        ("rain",("rain","rainfall","precipitation","mua","luong mua","umbrella","ao mua")),
+        ("air",("air quality","aqi","pm2.5","pm10","o nhiem","khong khi","bui min","chat luong khong khi")),
+        ("wind",("wind","gio manh","toc do gio","gio co","gio the nao","huong gio")),
+        ("cloud",("cloud","cloudy","may mu","nhieu may","it may","troi may","nang","troi quang","sunny")),
+    ):
+        if has(*words):topics.append(name)
+    return topics
+
+
 def route(question,default):
     q=folded(question)
     keys=[]
     for key in AREAS:
-        pattern=r"\b(?:quan\s*|district\s*|q\s*)"+key.split("-")[1]+r"\b" if key.startswith("district-") else r"\b"+key.replace("-"," ")+r"\b"
+        pattern=r"\b(?:quan\s*|district\s*|q\.?\s*)"+key.split("-")[1]+r"\b" if key.startswith("district-") else r"\b"+key.replace("-"," ")+r"\b"
         if re.search(pattern,q):keys.append(key)
     named=bool(keys)
     if not keys:keys=[default if default in AREAS else next(iter(AREAS))]
-    has=lambda *words:any(re.search(r"\b"+re.escape(w)+r"\b",q) for w in words)
+    has=lambda *words:_words(q,*words)
     intents=[]
     if has("airport","station","metar","san bay","tan son nhat","quan trac","iem","noaa"):intents.append("station")
-    if has("history","historical","lich su","qua khu","30 ngay","30 days","trend","xu huong","thang qua"):intents.append("history")
+    if has("history","historical","lich su","qua khu","30 ngay","30 days","trend","xu huong","thang qua","hom qua","yesterday"):intents.append("history")
+    if re.search(r"\b(?:last|past)\s+\d+\s+days\b|\b\d+\s+ngay qua\b",q):intents.append("history")
     if has("year","annual","365","nam qua","mot nam","12 thang","365 ngay"):intents.append("annual")
-    if has("forecast","tomorrow","outlook","du bao","ngay mai","tuan toi","7 ngay","7 days","next week","rain","mua"):intents.append("forecast")
+    if has("forecast","tomorrow","outlook","du bao","ngay mai","ngay mot","tuan toi","7 ngay","7 days","next week","next 24 hours","24 gio","24 hours","chieu nay","toi nay","sang mai","later today","tonight","this afternoon","will it rain","will it"):
+        intents.append("forecast")
+    # Rain without a past/future qualifier means conditions today plus today's outlook.
+    if re.search(r"\b(?:next\s+)?[1-7]\s*(?:days|ngay)\s*(?:toi|nua)\b|\bnext\s+[1-7]\s+days\b",q):intents.append("forecast")
+    if "rain" in _topic(q) and not any(x in intents for x in ("history","annual","station")) and not has("hien tai","bay gio","right now","currently","dang mua","now"):
+        intents.append("forecast")
     if has("terrain","elevation","solar","dia hinh","cao do","mat troi","nasa","srtm","ngap","flood"):intents.append("terrain")
-    if has("compare","comparison","so sanh","khac nhau","nong nhat","mat nhat","hottest","coolest"):intents.append("compare")
-    if has("source","accuracy","nguon","chinh xac","tin cay","sai so","reliable"):intents.append("quality")
+    if has("compare","comparison","so sanh","khac nhau","nong nhat","mat nhat","hottest","coolest","am nhat","o nhiem nhat","most polluted","least polluted","which district","quan nao"):intents.append("compare")
+    if has("source","sources","accuracy","nguon","chinh xac","tin cay","sai so","reliable"):intents.append("quality")
     if len(keys)>1:intents.append("compare")
     if "compare" in intents and not named:keys=list(AREAS)
-    vi=any(ord(c)>127 for c in question) or has("quan","nhiet do","do am","mua","du bao","so sanh","nong","thoi tiet","lich su","nguon","hom nay","ngay mai")
-    return keys,list(dict.fromkeys(intents)),vi
+    # English queries containing accented Vietnamese place names remain English.
+    en=has("what","how","is","are","will","weather","temperature","humidity","forecast","rain","compare","today","tomorrow","hottest","coolest","air quality","wind","hello","thanks")
+    vi=has("quan","nhiet do","do am","mua","du bao","so sanh","nong","thoi tiet","lich su","nguon","hom nay","ngay mai","xin chao","cam on","chao","the nao","bao nhieu","co","khong","toi","gio","oi buc","ngap","dia hinh","quan trac","khong khi","bui min","nam qua","tuan toi","con","mat nhat","am nhat") or (not en and any(ord(c)>127 for c in question))
+    return keys,list(dict.fromkeys(intents)),vi and not en
 
 
 def evidence(city,extra,question,default):
     keys,intents,vi=route(question,default)
+    q=folded(question)
+    today=datetime.fromtimestamp(city.clock(),ICT).date()
+    unsupported=any(int(n) not in (1,3,4,5,6,10,11) for n in re.findall(r"\b(?:quan\s*|district\s*|q\.?\s*)(\d+)\b",q)) or _words(q,"ha noi","hanoi","da nang","nha be","thu duc","can gio","binh chanh","go vap","hoc mon","cu chi","tan phu","hai phong","next month","thang toi") or bool(re.search(r"\b(?:[89]|[1-9][0-9]+)\s*(?:days|ngay)\s*(?:toi|next|nua)\b",q)) or bool(re.search(r"\bnext\s+(?:[89]|[1-9][0-9]+)\s+days\b",q)) or bool(re.search(r"\b(?:last|past)\s+(?:3[1-9]|[4-9][0-9]|[1-9][0-9]{2,})\s+days\b|\b(?:3[1-9]|[4-9][0-9]|[1-9][0-9]{2,})\s+ngay qua\b",q))
     snapshot=city.current()
     rows=[r for r in snapshot["areas"] if r["area"] in keys]
     sources=dict(snapshot["sources"])
-    result={"districts":rows,"intents":intents,"language":"vi" if vi else "en",
+    result={"districts":rows,"query":q,"topics":list(dict.fromkeys(_topic(q)+(["wind"] if re.search(r"\bgió\b",question.lower()) else []))),"unsupported":unsupported,"intents":intents,"language":"vi" if vi else "en",
             "sources":sources,"station":snapshot.get("station"),"history":{},
             "forecast":{},"terrain":{},"regional":None,"crosscheck":{},
             "generated_utc":datetime.fromtimestamp(city.clock(),timezone.utc).isoformat(),
             "limits":"2020 historical districts; representative model grid, not district-wide measured averages. NOAA and IEM carry the same airport station, not independent sensors. No street-level flooding or rainfall guarantee."}
+    if unsupported:
+        result["districts"]=[]
+        return result
     if "station" in intents:
         result["station_history"]=snapshot.get("station_history",[])
         result["iem_history"]=snapshot.get("iem_history",[])
@@ -69,12 +102,31 @@ def evidence(city,extra,question,default):
     for key in keys[:3]:
         if "history" in intents or "forecast" in intents:
             h=city.history(key);sources["recent"]=h["source"]
-            if "history" in intents:result["history"][key]={"summary":summarize_days(h["rows"]),"indicators":weather_indicators(h["rows"])}
-            if "forecast" in intents:result["forecast"][key]=[r for r in h["rows"] if r["period"]=="forecast"]
+            if "history" in intents:
+                past=h["rows"]
+                expected=30
+                span=re.search(r"\b(\d+)\s*(?:ngay qua|days ago|days)\b",q)
+                if span and 1<=int(span.group(1))<=30:
+                    expected=int(span.group(1));past=[r for r in past if (today-timedelta(days=expected)).isoformat()<=r["date"]<today.isoformat()]
+                if _words(q,"hom qua","yesterday"):
+                    past=[r for r in past if r["date"]==(today-timedelta(days=1)).isoformat()];expected=1
+                result["history"][key]={"summary":summarize_days(past),"indicators":weather_indicators(past),"expected":expected}
+            if "forecast" in intents:
+                forecast=[r for r in h["rows"] if r["period"]=="forecast"]
+                if _words(q,"ngay mai","tomorrow","sang mai"):
+                    forecast=[r for r in forecast if r["date"]==(today+timedelta(days=1)).isoformat()]
+                elif _words(q,"ngay mot"):
+                    forecast=[r for r in forecast if r["date"]==(today+timedelta(days=2)).isoformat()]
+                elif (window:=re.search(r"\b(?:next\s+)?([1-7])\s*(?:days|ngay)\s*(?:toi|nua)\b|\bnext\s+([1-7])\s+days\b",q)):
+                    days=int(window.group(1) or window.group(2))
+                    forecast=[r for r in forecast if today<=datetime.fromisoformat(r["date"]).date()<today+timedelta(days=days)]
+                elif _words(q,"hom nay","today","chieu nay","toi nay","tonight","this afternoon") or ("rain" in _topic(q) and not _words(q,"7 ngay","7 days","tuan toi","next week","du bao","forecast","24 gio","24 hours")):
+                    forecast=[r for r in forecast if r["date"]==today.isoformat()]
+                result["forecast"][key]=forecast
         if "annual" in intents:
             h=city.history(key,True);sources["annual"]=h["source"]
             result["history"][key+":annual"]={"summary":summarize_days(h["rows"]),"indicators":weather_indicators(h["rows"])}
-        if "forecast" in intents or "quality" in intents:
+        if "quality" in intents:
             met=extra.source("met:"+key);sources["met:"+key]={k:v for k,v in met.items() if k!="data"}
             data=met.get("data")
             row=next(r for r in rows if r["area"]==key)
@@ -88,67 +140,176 @@ def evidence(city,extra,question,default):
     return result
 
 
-def fmt(v,unit=""):
-    return "—" if v is None else f"{v:.1f}{unit}"
+def _short_date(value):
+    if not value:return None
+    try:
+        d=datetime.fromisoformat(value)
+        return d.strftime("%H:%M, %d/%m") if "T" in value else d.strftime("%d/%m")
+    except (TypeError,ValueError):return None
+
+
+def _district(row,vi):
+    return row["name"].split(" · ")[-1] if vi else row["name"].split(" · ")[0]
+
+
+def _number(v,unit="",digits=1):
+    return None if v is None else f"{v:.{digits}f}{unit}"
+
+
+def _source_note(e,used,vi):
+    stale=[SOURCES.get(k.split(":")[0],k) for k in used if e["sources"].get(k,{}).get("status")=="stale"]
+    if stale:
+        return ("Dữ liệu lưu gần nhất từ "+", ".join(dict.fromkeys(stale))+"; nguồn chưa cập nhật lại được." if vi else "Using the last available data from "+", ".join(dict.fromkeys(stale))+"; a new retrieval was unsuccessful.")
+    return ""
 
 
 def structured_answer(e):
     vi=e["language"]=="vi"
     tr=lambda v,en:v if vi else en
-    lines=[tr("### Điều kiện hiện tại","### Current conditions")]
-    for r in e["districts"]:
-        lines.append(f"**{r['name']}** · {tr('Nhiệt độ','Temperature')} {fmt(r.get('temperature_2m'),' °C')} · {tr('cảm nhận','feels like')} {fmt(r.get('apparent_temperature'),' °C')} · {tr('độ ẩm','humidity')} {fmt(r.get('relative_humidity_2m'),'%')} · PM2.5 {fmt(r.get('pm2_5'),' µg/m³')}.")
-        if len(e["districts"])<=3:
-            lines.append(f"{tr('Gió','Wind')} {fmt(r.get('wind_speed_10m'),' km/h')} · {tr('mưa trong khoảng mô hình','model interval rain')} {fmt(r.get('precipitation'),' mm')} · {tr('mốc thời gian mô hình','model valid time')} {r.get('weather_time') or '—'} ICT; CAMS {r.get('air_time') or '—'} ICT. [weather] [air]")
-        if len(e["districts"])<=3:
-            gap=r.get("heat_gap");interval=r.get("weather_interval_seconds")
-            if gap is not None:lines.append(tr(f"Chênh lệch cảm nhận − nhiệt độ không khí: {gap:+.1f} °C; đây là chỉ báo mô hình, không phải nhiệt độ trong nhà.",f"Apparent minus air temperature: {gap:+.1f} °C; a model indicator, not indoor temperature.")+" [weather]")
-            if interval:lines.append(tr(f"Lượng mưa trên thuộc khoảng {interval/60:.0f} phút của mô hình, không phải tổng cả ngày.",f"Rain above covers the model's {interval/60:.0f}-minute interval, not a daily total.")+" [weather]")
-        for source in ("weather","air"):
-            age=r.get(source+"_valid_age_seconds")
-            if age is not None and (age>7200 or age < -3600):
-                lines.append(tr(f"**{r['name']}:** thời điểm hiệu lực {source} lệch đáng kể so với giờ truy xuất; không coi là đo tức thời.",f"**{r['name']}:** {source} valid time substantially differs from retrieval time; not instantaneous."))
-    if "compare" in e["intents"]:
-        rows=e["districts"];valid=[r for r in rows if r.get("temperature_2m") is not None]
-        stamps={r.get("weather_time") for r in valid}
-        if len(valid)>=2 and len(stamps)==1 and None not in stamps:
-            low=min(valid,key=lambda r:r["temperature_2m"]);high=max(valid,key=lambda r:r["temperature_2m"])
-            delta=high["temperature_2m"]-low["temperature_2m"]
-            grids={tuple(r["weather_grid"]) for r in valid if r.get("weather_grid")}
-            lines.append(tr(f"Chênh lệch nhiệt độ mô hình lớn nhất: **{delta:.1f} °C** trong {len(valid)} điểm cùng thời gian. Không suy ra vi khí hậu từng phố.",f"Model temperature range: **{delta:.1f} °C** across {len(valid)} matched-time points. Not a street-level microclimate ranking."))
-            lines.append(tr(f"{len(grids)} ô lưới mô hình khác nhau trong {len(valid)} điểm; ô lưới dùng chung không phải phép đo độc lập.",f"{len(grids)} distinct model grids for {len(valid)} points; shared grid cells are not independent measurements.")+" [weather]")
-    if "station" in e["intents"] or "quality" in e["intents"]:
-        s=e["station"]
-        lines.append(tr("### Quan trắc sân bay","### Airport observation"))
-        if s:
-            lines.append(f"VVTS · {s['observed_ict']} · {fmt(s.get('temperature_c'),' °C')} · RH {fmt(s.get('humidity_pct'),'%')} ({tr('tính từ nhiệt độ và điểm sương','derived from air/dew point')}) · {tr('tuổi bản tin','report age')} {s['age_seconds']/60:.0f} min. [station]")
-        else:lines.append(tr("Không có quan trắc sân bay khả dụng.","Airport observation unavailable."))
-        if "station_history" in e:
-            obs=e["station_history"];mirror=e.get("iem_history",[])
-            temps=[o["temperature_c"] for o in obs if o.get("temperature_c") is not None]
-            lines.append(tr(f"24 giờ: NOAA {len(obs)} bản tin, IEM {len(mirror)} bản tin cùng trạm; khoảng nhiệt độ NOAA {fmt(min(temps) if temps else None)}–{fmt(max(temps) if temps else None,' °C')}. Không gộp hai nguồn thành hai trạm độc lập. [iem]",f"24h: NOAA {len(obs)} reports, IEM {len(mirror)} reports from the same station; NOAA temperature range {fmt(min(temps) if temps else None)}–{fmt(max(temps) if temps else None,' °C')}. Not independent stations. [iem]"))
-    for key,h in e["history"].items():
-        s=h["summary"];i=h["indicators"];area=AREAS[key.split(":")[0]][0]
-        lines.append(f"**{area} · {tr('Lịch sử mô hình','Model history')} ({s['days']} d)**: {tr('trung bình','mean')} {fmt(s['mean_c'],' °C')} ({s['temperature_days']}/{s['days']} d), {tr('tổng mưa các ngày có dữ liệu','rain sum over available days')} {fmt(s['rain_mm'],' mm')} ({s['rain_days']}/{s['days']} d); Δ 7d {fmt(i['seven_day_change_c'],' °C')}. [annual]" if key.endswith(":annual") else f"**{area} · {tr('Lịch sử mô hình','Model history')} ({s['days']} d)**: {tr('trung bình','mean')} {fmt(s['mean_c'],' °C')} ({s['temperature_days']}/{s['days']} d), {tr('tổng mưa các ngày có dữ liệu','rain sum over available days')} {fmt(s['rain_mm'],' mm')} ({s['rain_days']}/{s['days']} d); Δ 7d {fmt(i['seven_day_change_c'],' °C')}. [recent]")
-    for key,rows in e["forecast"].items():
-        lines.append(f"**{AREAS[key][0]} · {tr('Dự báo ngày','Daily outlook')}** [recent]")
-        if not rows:lines.append(tr("Dữ liệu dự báo không khả dụng.","Forecast unavailable."))
+    q=e.get("query","");topics=e.get("topics",[]);intents=e["intents"]
+    has=lambda *w:_words(q,*w)
+    rows=e["districts"];lines=[];used=[]
+    def add(text,source=None):
+        lines.append(text)
+        if source:
+            for key in ([source] if isinstance(source,str) else source):
+                if key not in used:used.append(key)
+    e["answer_sources"]=[]
+    if e.get("unsupported"):
+        return tr("Mình chưa có dữ liệu riêng cho khu vực hoặc thời gian bạn hỏi. Bạn có thể chọn một trong 10 quận nghiên cứu và hỏi về thời tiết hiện tại, dự báo 7 ngày, lịch sử hoặc chất lượng không khí.","I don't have data for that location or time range. Choose one of the ten study districts and ask about current weather, the seven-day outlook, recent history or air quality.")
+    if not intents and not topics and has("cam on","thanks","thank you"):
+        return tr("Không có gì! Bạn muốn tìm hiểu thêm về khu vực nào không?","You’re welcome! Is there another district or weather question you’d like to explore?")
+    if not intents and not topics and not has("weather","thoi tiet","hom nay","today","now","hien tai","bay gio","dieu kien","condition","conditions","outside","ngoai troi"):
+        return tr("Chào bạn! Bạn muốn tìm hiểu nhiệt độ, mưa, độ ẩm hay chất lượng không khí ở khu vực nào? Bạn cũng có thể hỏi mình về dự báo ngày mai hoặc so sánh hai quận.","What would you like to explore? I can explain temperature, rain, humidity, air quality, tomorrow's forecast or compare two study districts.")
+    if "compare" in intents:
+        field,unit,feed=("us_aqi","","air") if has("aqi") else ("pm10"," µg/m³","air") if has("pm10") else ("pm2_5"," µg/m³","air") if "air" in topics else ("relative_humidity_2m","%","weather") if "humidity" in topics and "temperature" not in topics else ("temperature_2m"," °C","weather")
+        title="US AQI" if field=="us_aqi" else "PM10" if field=="pm10" else "PM2.5" if field=="pm2_5" else tr("độ ẩm","humidity") if field=="relative_humidity_2m" else tr("nhiệt độ","temperature")
+        valid=[r for r in rows if r.get(field) is not None and r.get(feed+"_time")]
+        stamps={r[feed+"_time"] for r in valid}
+        if len(valid)>=2 and len(stamps)==1:
+            lo=min(r[field] for r in valid);hi=max(r[field] for r in valid)
+            low=", ".join(_district(r,vi) for r in valid if r[field]==lo)
+            high=", ".join(_district(r,vi) for r in valid if r[field]==hi)
+            when=_short_date(next(iter(stamps)))
+            if lo==hi:
+                add(tr(f"Ở mốc {when} (giờ Việt Nam), {len(valid)} khu vực có cùng giá trị {title}: **{_number(lo,unit)}**.",f"At {when} local time, the {len(valid)} areas have the same {title}: **{_number(lo,unit)}**."),feed)
+            else:
+                add(tr(f"Ở mốc {when}, {title} cao nhất thuộc về **{high} ({_number(hi,unit)})**, thấp nhất là **{low} ({_number(lo,unit)})**. Chênh lệch giữa hai đầu là {_number(hi-lo,unit)}.",f"At {when} local time, **{high} ({_number(hi,unit)})** has the highest {title}; **{low} ({_number(lo,unit)})** has the lowest. The difference is {_number(hi-lo,unit)}."),feed)
+            if len(valid)<len(rows):add(tr(f"So sánh được {len(valid)}/{len(rows)} khu vực có dữ liệu.",f"Comparison covers {len(valid)}/{len(rows)} areas with data."))
+            grids={tuple(r[feed+"_grid"]) for r in valid if r.get(feed+"_grid")}
+            if grids and len(grids)<len(valid):add(tr("Một số khu vực dùng chung ô lưới dữ liệu nên có thể cho kết quả giống nhau.","Some areas share the same data grid and may therefore have identical values."))
+        else:add(tr("Chưa có đủ dữ liệu cùng thời điểm để so sánh các khu vực.","There are not enough time-aligned readings for a comparison."),feed)
+    elif not any(x in intents for x in ("history","annual","forecast","station","terrain","quality")) or has("hien tai","now","currently","bay gio","right now"):
         for r in rows:
-            lines.append(f"- {r['date']} · {fmt(r.get('temperature_2m_min'))}–{fmt(r.get('temperature_2m_max'),' °C')} · {tr('mưa','rain')} {fmt(r.get('precipitation_sum'),' mm')}")
-    for key,c in e["crosscheck"].items():
-        m=c.get("matched")
-        if m:lines.append(tr(f"MET Norway / {AREAS[key][0]}: chênh Open-Meteo − MET {fmt(m['temperature_difference'],' °C')}, lệch thời điểm {m['minutes']:.0f} phút; không khẳng định nguồn nào chính xác hơn.",f"MET Norway / {AREAS[key][0]}: Open-Meteo − MET {fmt(m['temperature_difference'],' °C')}, valid-time offset {m['minutes']:.0f} min; no accuracy ranking.")+f" [met:{key}]")
-    for key,values in e["terrain"].items():
-        lines.append(f"**{AREAS[key][0]} · SRTM**: {len(values)}/5 {tr('mẫu địa hình','terrain samples')}, {fmt(min(values) if values else None)}–{fmt(max(values) if values else None,' m')}. [terrain]")
-    if e["regional"]:
-        s=e["regional"]["ALLSKY_SFC_SW_DWN"]
-        lines.append(f"NASA POWER · {tr('bức xạ mặt trời khu vực','regional solar exposure')} {fmt(s['mean'],' kWh/m²/day')} ({s['valid_days']} d). [nasa]")
-    bad=[k for k,v in e["sources"].items() if v.get("status") in ("stale","unavailable")]
-    if bad:lines.append(tr("**Nguồn cũ/không khả dụng:** ","**Stale/unavailable feeds:** ")+", ".join(bad)+".")
-    if e["station"] and e["station"]["age_seconds"]>7200:lines.append(tr("Bản tin sân bay quá 2 giờ; không xem là tức thời.","Airport report is over 2 hours old; not current."))
-    lines.append(tr("**Giới hạn:** Đây là dữ liệu mô hình tại tọa độ đại diện, không phải trung bình đo tại quận. Tân Sơn Nhất là một trạm riêng. Không dự đoán độ sâu ngập hoặc đưa ra cảnh báo chính thức. Dự báo có thể thay đổi.","**Limits:** Representative model grid, not a measured district average. Airport is a separate station. No flood-depth prediction or official warning. Forecasts can change."))
-    if len(e["districts"])>3 and any(i in e["intents"] for i in ("history","annual","forecast","terrain","quality")):lines.append(tr("Phân tích chi tiết giới hạn ở ba quận đầu; chọn một quận để đào sâu.","Detailed analysis is limited to the first three districts; choose one district for depth."))
-    return "\n\n".join(lines)
+            area=_district(r,vi);parts=[]
+            temp=r.get("temperature_2m");apparent=r.get("apparent_temperature");humidity=r.get("relative_humidity_2m")
+            broad=not topics
+            if broad or "temperature" in topics:
+                if temp is not None:
+                    parts.append(tr(f"Nhiệt độ ở **{area}** là **{_number(temp,' °C')}**",f"The air temperature in **{area}** is **{_number(temp,' °C')}**"))
+                    if apparent is not None:parts[-1]+=tr(f", cảm nhận tương đương {_number(apparent,' °C')}",f", feeling like {_number(apparent,' °C')}")
+                else:parts.append(tr(f"Nhiệt độ tại {area} hiện chưa khả dụng",f"Temperature data for {area} is unavailable"))
+            if broad or "humidity" in topics:
+                parts.append(tr(f"độ ẩm tương đối {_number(humidity,'%') or 'chưa có dữ liệu'}",f"relative humidity is {_number(humidity,'%') or 'unavailable'}"))
+            if broad or "wind" in topics:
+                parts.append(tr(f"gió ở độ cao 10 m {_number(r.get('wind_speed_10m'),' km/h') or 'chưa có dữ liệu'}",f"10 m wind speed is {_number(r.get('wind_speed_10m'),' km/h') or 'unavailable'}"))
+            if "cloud" in topics or broad:
+                code=r.get("weather_code")
+                vi_label={0:"trời quang",1:"ít mây",2:"mây rải rác",3:"trời nhiều mây",45:"có sương mù",51:"mưa phùn nhẹ",53:"mưa phùn",55:"mưa phùn dày",61:"mưa nhẹ",63:"mưa vừa",65:"mưa lớn",80:"mưa rào nhẹ",81:"mưa rào vừa",82:"mưa rào mạnh",95:"có dông",96:"dông kèm mưa đá nhẹ",99:"dông kèm mưa đá mạnh"}.get(code)
+                if (vi_label is not None if vi else weather_label(code)!="Unclassified or unavailable"):parts.append(vi_label if vi else weather_label(code).lower())
+                if r.get("cloud_cover") is not None and "cloud" in topics:parts.append(tr(f"mây che phủ {_number(r['cloud_cover'],'%',0)}",f"cloud cover is {_number(r['cloud_cover'],'%',0)}"))
+            if "rain" in topics or broad:
+                rain=r.get("precipitation");interval=r.get("weather_interval_seconds")
+                if rain is not None:
+                    period=tr(f"trong {interval/60:.0f} phút trước mốc dữ liệu",f"over the preceding {interval/60:.0f} minutes") if interval else tr("trong khoảng dữ liệu (chưa rõ độ dài)","over the reporting interval (duration unavailable)")
+                    parts.append(tr(f"lượng mưa {_number(rain,' mm')} {period}",f"precipitation is {_number(rain,' mm')} {period}"))
+                elif "rain" in topics:parts.append(tr("chưa có số liệu lượng mưa","precipitation is unavailable"))
+            if parts:
+                when=_short_date(r.get("weather_time"));sentence=". ".join(part[0].upper()+part[1:] for part in parts) if not (broad or "temperature" in topics) else "; ".join(parts)
+                sentence=sentence[0].upper()+sentence[1:]+"."
+                if not (broad or "temperature" in topics):sentence=tr(f"Tại **{area}**, ",f"In **{area}**, ")+sentence[0].lower()+sentence[1:]
+                add(sentence+(tr(f" (Mốc dữ liệu: {when}, giờ Việt Nam.)",f" (Data time: {when}, local time.)") if when else ""), "weather")
+                gap=r.get("heat_gap")
+                if gap is not None and (broad or "temperature" in topics) and abs(gap)>=2:
+                    add(tr(f"Nhiệt độ cảm nhận {'cao' if gap>0 else 'thấp'} hơn nhiệt độ không khí {abs(gap):.1f} °C; đây là chênh lệch tổng hợp từ các yếu tố thời tiết.",f"Apparent temperature is {abs(gap):.1f} °C {'above' if gap>0 else 'below'} air temperature, reflecting the combined weather conditions."))
+            if broad or "air" in topics:
+                vals=[(label,_number(r.get(f),u,d)) for f,label,u,d in (("pm2_5","PM2.5"," µg/m³",1),("pm10","PM10"," µg/m³",1),("us_aqi","US AQI","",0))]
+                avail=[f"{k} **{v}**" for k,v in vals if v is not None]
+                if avail:add(tr(f"Về chất lượng không khí tại {area}, "+", ".join(avail)+".",f"Air quality in {area}: "+", ".join(avail)+".")+(tr(f" Mốc {_short_date(r['air_time'])}.",f" As of {_short_date(r['air_time'])}.") if r.get("air_time") else ""),"air")
+                else:add(tr(f"Chưa có dữ liệu chất lượng không khí tại {area}.",f"Air-quality data for {area} is unavailable."),"air")
+    if "station" in intents:
+        s=e["station"]
+        if s:
+            vals=[tr("nhiệt độ ","air temperature ")+_number(s["temperature_c"]," °C") if s.get("temperature_c") is not None else None,
+                  tr("độ ẩm tính từ điểm sương ","relative humidity derived from dew point ")+_number(s["humidity_pct"],"%") if s.get("humidity_pct") is not None else None,
+                  tr("gió ","wind ")+_number(s["wind_kmh"]," km/h") if s.get("wind_kmh") is not None else None]
+            add(tr(f"Trạm sân bay Tân Sơn Nhất ghi nhận lúc {_short_date(s['observed_ict'])}: ",f"The Tan Son Nhat airport station reported at {_short_date(s['observed_ict'])} local time: ")+(", ".join(v for v in vals if v) or tr("không có chỉ số hợp lệ","no valid readings"))+".","station")
+            if s["age_seconds"]>7200:add(tr("Bản tin này đã hơn hai giờ, chưa có bản tin mới hơn.","This report is over two hours old; a newer observation is not available."))
+        else:add(tr("Hiện chưa lấy được bản tin trạm Tân Sơn Nhất.","The Tan Son Nhat station report is currently unavailable."),"station")
+        if "station_history" in e:
+            obs=e["station_history"];mirror=e.get("iem_history",[]);temps=[o["temperature_c"] for o in obs if o.get("temperature_c") is not None]
+            if temps:add(tr(f"Trong 24 giờ qua, {len(obs)} bản tin NOAA cho thấy nhiệt độ dao động từ {min(temps):.1f} đến {max(temps):.1f} °C. IEM có {len(mirror)} bản tin của cùng trạm.",f"Over the past 24 hours, {len(obs)} NOAA reports show temperatures ranging from {min(temps):.1f} to {max(temps):.1f} °C. IEM holds {len(mirror)} reports from the same station."),["station","iem"])
+    for key,h in e["history"].items():
+        s=h["summary"];i=h["indicators"];area=_district({"name":AREAS[key.split(":")[0]][0]},vi);feed="annual" if key.endswith(":annual") else "recent"
+        expected=h.get("expected",365 if feed=="annual" else 30)
+        if not s["days"]:add(tr(f"Chưa có lịch sử thời tiết cho {area}.",f"Weather history for {area} is unavailable."),feed);continue
+        parts=[]
+        if s["mean_c"] is not None:parts.append(tr(f"nhiệt độ trung bình **{_number(s['mean_c'],' °C')}** ({s['temperature_days']}/{expected} ngày)",f"mean temperature **{_number(s['mean_c'],' °C')}** ({s['temperature_days']}/{expected} days)"))
+        if s["peak_c"] is not None:parts.append(tr(f"mức nhiệt cao nhất {_number(s['peak_c'],' °C')}",f"highest daily maximum {_number(s['peak_c'],' °C')}"))
+        if s["rain_mm"] is not None:parts.append(tr(f"tổng mưa trên các ngày có dữ liệu **{_number(s['rain_mm'],' mm')}** ({s['rain_days']}/{expected} ngày)",f"total rain on available days **{_number(s['rain_mm'],' mm')}** ({s['rain_days']}/{expected} days)"))
+        add(tr(f"**{area} — {expected} ngày đã qua:** ",f"**{area} — past {expected} days:** ")+("; ".join(parts) or tr("chưa có số liệu hợp lệ","no valid readings"))+".",feed)
+        change=i["seven_day_change_c"]
+        if change is not None and expected>=14:add(tr(f"Trung bình 7 ngày cuối {'cao' if change>0 else 'thấp'} hơn 7 ngày trước đó {abs(change):.1f} °C." if change else "Nhiệt độ trung bình của hai tuần cuối bằng nhau.",f"The last seven days averaged {abs(change):.1f} °C {'warmer' if change>0 else 'cooler'} than the previous seven." if change else "Average temperatures in the final two weeks were equal."))
+    for key,forecast in e["forecast"].items():
+        area=_district({"name":AREAS[key][0]},vi)
+        if not forecast:add(tr(f"Chưa có dự báo cho {area} trong khoảng bạn hỏi.",f"No forecast is available for {area} in the requested period."),"recent");continue
+        unavailable=[tr("độ ẩm","humidity") if t=="humidity" else tr("chất lượng không khí","air quality") if t=="air" else tr("gió","wind") if t=="wind" else tr("mây","cloud cover") for t in topics if t in ("humidity","air","wind","cloud")]
+        if unavailable:
+            add(tr(f"Dự báo theo ngày ở {area} hiện chưa có chỉ số "+", ".join(unavailable)+".",f"The daily outlook for {area} does not currently include "+", ".join(unavailable)+"."),"recent")
+            if not any(t in topics for t in ("temperature","rain")):continue
+        if len(forecast)==1:
+            r=forecast[0];lo=r.get("temperature_2m_min");hi=r.get("temperature_2m_max");rain=r.get("precipitation_sum")
+            label=_short_date(r["date"]);parts=[]
+            if lo is not None and hi is not None:parts.append(tr(f"nhiệt độ dự kiến từ **{lo:.1f} đến {hi:.1f} °C**",f"temperatures are forecast at **{lo:.1f}–{hi:.1f} °C**"))
+            if rain is not None:
+                phrase=tr(f"lượng mưa dự báo cả ngày là **{rain:.1f} mm**",f"forecast daily rainfall is **{rain:.1f} mm**")
+                if "rain" in topics:parts.insert(0,phrase)
+                else:parts.append(phrase)
+            add(tr(f"Ngày {label} tại **{area}**, ",f"On {label} in **{area}**, ")+("; ".join(parts) or tr("các chỉ số chưa khả dụng","the requested variables are unavailable"))+".","recent")
+            if rain is not None and "rain" in topics:
+                add(tr("Nếu bạn có kế hoạch đi ngoài trời, mang theo áo mưa sẽ tiện hơn." if rain>0 else "Hiện chưa có lượng mưa đáng kể trong dự báo ngày này.", "If you plan to spend time outdoors, consider bringing a raincoat." if rain>0 else "The daily outlook currently shows no rainfall."))
+        else:
+            rain=[(r["date"],r["precipitation_sum"]) for r in forecast if r.get("precipitation_sum") is not None]
+            if rain:
+                peak=max(v for _,v in rain);days=", ".join(_short_date(d) or d for d,v in rain if v==peak)
+                add(tr(f"Trong {len(forecast)} ngày dự báo tại **{area}**, {'lượng mưa cao nhất dự kiến vào '+days+', khoảng '+_number(peak,' mm') if peak>0 else 'tất cả các ngày có số liệu đều dự báo 0 mm'}. Tổng mưa trên {len(rain)} ngày có dữ liệu: {sum(v for _,v in rain):.1f} mm.",f"Across the {len(forecast)}-day outlook for **{area}**, {'the highest daily rainfall is forecast on '+days+' at '+_number(peak,' mm') if peak>0 else 'all days with data have 0 mm forecast rain'}. Total forecast rain across {len(rain)} available days: {sum(v for _,v in rain):.1f} mm."),"recent")
+            labels=tr("| Ngày | Nhiệt độ thấp–cao | Mưa cả ngày |\n|---|---:|---:|","| Date | Low–high | Daily rain |\n|---|---:|---:|")
+            table=[labels]+[f"| {_short_date(r['date'])} | {(_number(r.get('temperature_2m_min')) or '—')}–{(_number(r.get('temperature_2m_max'),' °C') or '—')} | {_number(r.get('precipitation_sum'),' mm') or '—'} |" for r in forecast]
+            add(tr(f"**Dự báo từng ngày — {area}**",f"**Daily outlook — {area}**")+"\n\n"+"\n".join(table),"recent")
+        if has("chieu nay","toi nay","sang mai","tonight","this afternoon","hour","luc","may gio","when"):
+            add(tr("Đây là tổng mưa theo ngày; chưa thể xác định giờ bắt đầu hoặc kết thúc mưa từ dữ liệu này.","These are daily rainfall totals; they do not identify when rain will start or stop."))
+    if "quality" in intents:
+        add(tr("Urban Pulse lấy dữ liệu thời tiết từ Open-Meteo, chất lượng không khí từ CAMS và quan trắc sân bay từ NOAA. Bạn có thể xem thời điểm truy xuất trong mục nguồn dưới câu trả lời.","Urban Pulse uses Open-Meteo for weather, CAMS for air quality and NOAA for airport observations. Retrieval times are listed in the sources below."),["weather","air","station"])
+        for key,c in e["crosscheck"].items():
+            m=c.get("matched");d=m.get("temperature_difference") if m else None
+            if d is not None:add(tr(f"Ở {AREAS[key][0]}, Open-Meteo và MET Norway chênh {abs(d):.1f} °C tại hai mốc cách nhau {m['minutes']:.0f} phút.",f"In {AREAS[key][0]}, Open-Meteo and MET Norway differ by {abs(d):.1f} °C at valid times {m['minutes']:.0f} minutes apart."),["weather","met:"+key])
+    if "terrain" in intents:
+        for key,values in e["terrain"].items():
+            area=_district({"name":AREAS[key][0]},vi)
+            add(tr(f"Ở {area}, {len(values)}/5 điểm địa hình SRTM có cao độ từ {min(values):.1f} đến {max(values):.1f} m." if values else f"Chưa có cao độ SRTM tại {area}.",f"In {area}, {len(values)}/5 SRTM sample points range from {min(values):.1f} to {max(values):.1f} m in elevation." if values else f"SRTM elevations for {area} are unavailable."),"terrain")
+        if e["regional"]:
+            s=e["regional"]["ALLSKY_SFC_SW_DWN"]
+            if s["mean"] is not None:add(tr(f"Bức xạ mặt trời trung bình khu vực theo NASA POWER là {s['mean']:.1f} kWh/m²/ngày ({s['valid_days']} ngày có dữ liệu).",f"NASA POWER regional mean solar exposure is {s['mean']:.1f} kWh/m²/day across {s['valid_days']} available days."),"nasa")
+        if has("ngap","flood","flooding"):add(tr("Muốn đánh giá ngập cần thêm cao độ mặt đường, mực nước và khả năng thoát nước; lượng mưa và cao độ địa hình riêng lẻ chưa đủ để kết luận.","Flood assessment also requires road levels, water levels and drainage capacity; rainfall and terrain samples alone cannot determine flooding."))
+    if len(rows)>3 and any(i in intents for i in ("history","annual","forecast","terrain","quality")):add(tr("Chọn một quận để xem phân tích chi tiết hơn; mỗi câu hỏi chuyên sâu hiện xử lý tối đa ba quận.","Select one district for a detailed analysis; each in-depth question currently covers up to three districts."))
+    # Mention freshness only for the sources actually consulted in the answer.
+    for feed in ("weather","air"):
+        if feed in used and any((r.get(feed+"_valid_age_seconds") or 0)>7200 or (r.get(feed+"_valid_age_seconds") or 0)<-3600 for r in rows):
+            add(tr(f"Mốc dữ liệu {'thời tiết' if feed=='weather' else 'chất lượng không khí'} lệch đáng kể so với thời điểm hiện tại.",f"The {feed} data time differs substantially from the current time."))
+    note=_source_note(e,used,vi)
+    if note:add(note)
+    e["answer_sources"]=used
+    return "\n\n".join(lines) or tr("Chưa có dữ liệu phù hợp với câu hỏi này.","No relevant data is available for this question.")
 
 
 class ModelBudget:

@@ -10,12 +10,11 @@ def show_message(item):
         if item["role"]=="user":st.text(item["text"])
         else:
             st.markdown(item["text"])
-            st.caption(item["mode"])
-            with st.expander("Evidence sources · Nguồn và thời điểm"):
+            with st.expander("Sources & data time · Nguồn và thời điểm"):
                 for key,src in item["sources"].items():
                     base=key.split(":")[0]
                     st.markdown(f"[{SOURCES[base]}]({LINKS[base]}) · {key} · **{src.get('status','unavailable')}** · {src.get('fetched_at_utc') or '—'} UTC")
-                st.caption("Evidence captured at "+item["generated"]+" UTC. Earlier chat replies do not automatically change.")
+                st.caption("Answer prepared at "+item["generated"]+" UTC. Earlier replies retain their original data.")
 
 
 def render_assistant():
@@ -29,11 +28,11 @@ def render_assistant():
     if "assistant_chat" not in st.session_state:st.session_state["assistant_chat"]=[]
     with right:
         st.selectbox("Study district",list(AREAS),format_func=lambda k:AREAS[k][0],key="assistant_district")
-        st.success("Rule-based analysis · Python · no API key required")
-        st.caption("Ask about weather, history, forecasts, terrain or data sources. Answers use fixed Python rules and available public data rather than generative AI.")
+        st.caption("Analysis based on current weather feeds and historical data.")
+        st.caption("Select a district or name one in your question.")
         if st.button("Clear conversation",width="stretch",key="assistant_clear"):
             st.session_state["assistant_chat"]=[];st.rerun()
-        st.subheader("Latest available model context")
+        st.subheader("Weather at a glance")
         @st.fragment(run_every="60s")
         def live_context():
             snap=city_service().current()
@@ -45,14 +44,14 @@ def render_assistant():
                 st.caption(status_line(SOURCES[source],snap["sources"][source]))
         live_context()
     with left:
-        st.markdown("**Explore a question**")
+        st.markdown("**Try a question**")
         a,b=st.columns(2)
-        suggestions=[("Điều kiện thời tiết hiện tại",a),("Dự báo mưa 7 ngày",b),("Lịch sử 30 ngày",a),("Quan trắc Tân Sơn Nhất",b)]
+        suggestions=[("Hôm nay thời tiết thế nào?",a),("Ngày mai có mưa không?",b),("Nhiệt độ 30 ngày qua thay đổi thế nào?",a),("Quận nào nóng nhất hiện tại?",b)]
         prompt=None
         for i,(q,col) in enumerate(suggestions):
             if col.button(q,key="assistant_suggest_"+str(i),width="stretch"):prompt=q
         for item in st.session_state["assistant_chat"]:show_message(item)
-        question=st.chat_input("Hỏi về nhiệt độ, độ ẩm, dự báo, nguồn dữ liệu…",max_chars=MAX_QUESTION,key="assistant_input")
+        question=st.chat_input("Ví dụ: Ngày mai Quận 3 có mưa không?",max_chars=MAX_QUESTION,key="assistant_input")
         question=(question or prompt or "").strip()
         if question:
             if len(question)>MAX_QUESTION:st.warning("Question is too long.");return
@@ -67,8 +66,8 @@ def render_assistant():
                     reply=structured_answer(e);computed=reply
                     mode="Evidence engine · rule-based analysis"
                 except (OSError,ValueError,TypeError,KeyError):
-                    reply="Weather evidence could not be analysed. Please try again later. No values have been invented."
+                    reply="Chưa lấy được dữ liệu phù hợp lúc này. Bạn thử lại sau ít phút nhé. / Data is temporarily unavailable. Please try again shortly."
                     mode="Unavailable"
-            item={"role":"assistant","text":reply,"mode":mode,"sources":e["sources"] if e else {},"generated":e["generated_utc"] if e else "—","computed":computed}
+            item={"role":"assistant","text":reply,"mode":mode,"sources":{k:v for k,v in e["sources"].items() if k in e.get("answer_sources",[])} if e else {},"generated":e["generated_utc"] if e else "—","computed":computed}
             st.session_state["assistant_chat"]=(st.session_state["assistant_chat"]+[{"role":"user","text":question},item])[-20:]
             st.rerun()
