@@ -53,8 +53,8 @@ def render_assistant():
         a,b=st.columns(2)
         for i,key in enumerate(POPULAR):
             if (a if i%2==0 else b).button(questions[key],key="assistant_suggest_"+str(i),width="stretch"):prompt=questions[key]
-        with st.expander("Thêm câu hỏi · More questions ("+str(len(questions))+" topics)"):
-            categories={key:(vi if index==1 else en) for key,vi,en,_ in QUESTION_GROUPS}
+        with st.expander("Thêm câu hỏi · More questions ("+str(len(questions))+" questions)"):
+            categories={key:f"{vi} / {en}" for key,vi,en,_ in QUESTION_GROUPS}
             category=st.radio("Chủ đề · Topic",list(categories),format_func=categories.get,horizontal=True,key="assistant_prompt_category")
             group=next(group for key,_,_,group in QUESTION_GROUPS if key==category)
             cols=st.columns(2)
