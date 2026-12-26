@@ -1,25 +1,9 @@
 """Interactive weather research chat; no key is required for the evidence engine."""
-import os
 import time
 import streamlit as st
-from backend.assistant import (MAX_QUESTION, SOURCES, LINKS, ModelBudget, evidence,
-                              model_answer, structured_answer, route, ai_share)
+from backend.assistant import MAX_QUESTION, SOURCES, LINKS, evidence, structured_answer
 from backend.city import AREAS
 from dashboard.city_view import city_service,extra_service,fmt,status_line
-
-@st.cache_resource(show_spinner=False)
-def budget():
-    return ModelBudget()
-
-
-def settings():
-    def value(name,default=""):
-        if name in os.environ:return os.environ[name]
-        try:return str(st.secrets.get(name,default))
-        except (FileNotFoundError,KeyError):return default
-    enabled=value("URBAN_PULSE_AI_ENABLED","0")=="1"
-    return enabled,value("OPENAI_API_KEY") if enabled else "",value("URBAN_PULSE_AI_MODEL","gpt-6.1-terra")
-
 
 def show_message(item):
     with st.chat_message(item["role"]):
@@ -27,11 +11,6 @@ def show_message(item):
         else:
             st.markdown(item["text"])
             st.caption(item["mode"])
-            if item.get("ai_note"):
-                with st.container(border=True):
-                    st.caption("Optional AI interpretation · "+item["model"])
-                    st.text(item["ai_note"])
-                    st.caption(f"AI-generated text: {ai_share(item['text'],item['ai_note']):.1%} of conservative analysis character count. Calculated evidence remains unchanged.")
             with st.expander("Evidence sources · nguồn và thời điểm"):
                 for key,src in item["sources"].items():
                     base=key.split(":")[0]
@@ -42,7 +21,6 @@ def show_message(item):
 def render_assistant():
     st.title("Urban Pulse · Weather assistant")
     st.caption("Hỏi về môi trường đô thị TP.HCM · Ask about local weather in Vietnamese or English")
-    enabled,key,model=settings()
     st.markdown('<div class="up-hero"><strong>Ask the city.</strong><span>Explore local conditions, historical patterns and the evidence behind each answer.</span></div>',unsafe_allow_html=True)
     left,right=st.columns([2.4,1],gap="large")
     if "assistant_next_district" in st.session_state:st.session_state["assistant_district"]=st.session_state.pop("assistant_next_district")
@@ -51,9 +29,8 @@ def render_assistant():
     if "assistant_chat" not in st.session_state:st.session_state["assistant_chat"]=[]
     with right:
         st.selectbox("Study district",list(AREAS),format_func=lambda k:AREAS[k][0],key="assistant_district")
-        if key:st.success("AI interpretation configured · "+model)
-        else:st.info("Evidence mode · deterministic analysis. Generative AI requires a configured server API key.")
-        st.caption("AI is limited to optional qualitative commentary (≤10% of analysis text, conservatively counted). Public weather data only. If AI is enabled, your question and public evidence are sent to the model provider. Do not enter personal information.")
+        st.success("Evidence mode · Python analysis · no API key required")
+        st.caption("Answers use validated public data and reproducible calculations. This public edition does not call a generative AI provider. Ask about weather, history, forecasts, terrain or source evidence.")
         if st.button("Clear conversation",width="stretch",key="assistant_clear"):
             st.session_state["assistant_chat"]=[];st.rerun()
         st.subheader("Live data context")
@@ -82,21 +59,16 @@ def render_assistant():
             last=st.session_state.get("assistant_last",0)
             if time.monotonic()-last<2:st.warning("Please wait two seconds between questions.");return
             st.session_state["assistant_last"]=time.monotonic()
-            history=[x["text"] for x in st.session_state["assistant_chat"] if x["role"]=="user"]
-            e=None;computed=None;ai_note=None
+            e=None;computed=None
             with st.spinner("Retrieving and analysing public weather evidence…"):
                 try:
                     e=evidence(city_service(),extra_service(),question,st.session_state["assistant_district"])
                     if len(e["districts"])==1:st.session_state["assistant_next_district"]=e["districts"][0]["area"]
                     reply=structured_answer(e);computed=reply
                     mode="Evidence engine · rule-based analysis"
-                    if key:
-                        answer=model_answer(question,e,key,model,budget(),history=history)
-                        if answer:ai_note=answer;mode="Evidence engine · optional AI interpretation below"
-                        else:mode="Evidence engine · AI unavailable or rate limit reached"
                 except (OSError,ValueError,TypeError,KeyError):
                     reply="Weather evidence could not be analysed. Please try again later. No values have been invented."
                     mode="Unavailable"
-            item={"role":"assistant","text":reply,"mode":mode,"sources":e["sources"] if e else {},"generated":e["generated_utc"] if e else "—","computed":computed,"ai_note":ai_note,"model":model}
+            item={"role":"assistant","text":reply,"mode":mode,"sources":e["sources"] if e else {},"generated":e["generated_utc"] if e else "—","computed":computed}
             st.session_state["assistant_chat"]=(st.session_state["assistant_chat"]+[{"role":"user","text":question},item])[-20:]
             st.rerun()

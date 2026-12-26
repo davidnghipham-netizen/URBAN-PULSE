@@ -8,7 +8,7 @@ from dashboard.city_view import city_service,extra_service
 def render_sources():
     st.title("Sources & provenance")
     st.caption("Public APIs, source code, versioned references and retrieval checks")
-    st.markdown("**Evidence, not invention.** All weather values come from the listed providers. Python validates and calculates results; AI is restricted to optional interpretation, not data acquisition.")
+    st.markdown("**Evidence, not invention.** All weather values come from the listed providers. Python validates and calculates results. The public assistant uses deterministic analysis, without generative AI.")
     district=st.selectbox("MET Norway comparison district",list(AREAS),format_func=lambda k:AREAS[k][0],key="source_district")
     @st.fragment(run_every="60s")
     def live():
@@ -37,6 +37,6 @@ def render_sources():
     for name,url,desc in REFERENCE:
         st.markdown(f"**[{name}]({url})**")
         st.caption(desc)
-    st.subheader("AI and calculation policy")
-    st.write("The evidence engine produces the complete computed answer first. Optional AI commentary is capped at 10% of the combined analysis characters (excluding whitespace and Markdown markers from computed text) and cannot replace the computed answer. This is a runtime text limit, not an estimate of AI contribution to the project's development.")
-    st.caption("AI output is labelled; API credentials remain server-side. The assistant never creates weather observations, changes source data or issues official alerts.")
+    st.subheader("Calculation policy")
+    st.write("The public evidence engine produces the complete computed answer from validated data and Python rules. It does not send questions or data to a generative AI provider. AI assistance during development is disclosed separately in About me.")
+    st.caption("The assistant never creates weather observations, changes source data or issues official alerts.")

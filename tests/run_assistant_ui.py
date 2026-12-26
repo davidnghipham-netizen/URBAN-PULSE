@@ -15,7 +15,7 @@ def check(app):assert not app.exception, [e.message for e in app.exception]
 def main():
     service=CityService(MemoryCache(),fetch=payload,clock=lambda:NOW)
     extra=DistrictSources(MemoryCache(),fetch=fixture,clock=lambda:NOW)
-    with patch("dashboard.city_view.city_service",return_value=service),patch("dashboard.city_view.extra_service",return_value=extra),patch.dict("os.environ",{"URBAN_PULSE_AI_ENABLED":"0"}):
+    with patch("dashboard.city_view.city_service",return_value=service),patch("dashboard.city_view.extra_service",return_value=extra),patch.dict("os.environ",{"URBAN_PULSE_AI_ENABLED":"1","OPENAI_API_KEY":"not-a-real-key"}),patch("backend.assistant.model_answer",side_effect=AssertionError("public app must not call a model")) as model_call:
         app=AppTest.from_file(str(ROOT/"dashboard/app.py"),default_timeout=60).run();check(app)
         app.button(key="city_area_district-3").click().run();check(app)
         app.button(key="city_assistant").click().run();check(app)
@@ -25,6 +25,8 @@ def main():
         assert len(app.session_state["assistant_chat"])==2
         assert "25.0 °C" in app.session_state["assistant_chat"][-1]["text"]
         assert "rule-based" in app.session_state["assistant_chat"][-1]["mode"]
+        assert not model_call.called
+        assert any("no API key required" in notice.value for notice in app.success)
         app.button(key="assistant_clear").click().run();check(app)
         assert app.session_state["assistant_chat"]==[]
         app.radio(key="navigation").set_value("Sources & provenance").run();check(app)

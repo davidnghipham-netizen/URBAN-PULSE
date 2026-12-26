@@ -1,10 +1,10 @@
-# Deploy a separate review app
+# Public deployment and recovery
 
-The review branch can run on Streamlit Community Cloud as a single process. It does not require a separately hosted FastAPI server: the dashboard uses the same service layer directly when `URBAN_PULSE_API` is absent.
+The public app is deployed at https://urban-pulse-review.streamlit.app/. The review branch runs on Streamlit Community Cloud as a single process. It does not require a separately hosted FastAPI server: the dashboard uses the same service layer directly when `URBAN_PULSE_API` is absent.
 
 ## Community Cloud settings
 
-Create a **new app** at https://share.streamlit.io/ with the following coordinates:
+To recreate the public app without replacing the original main deployment, create a **new app** at https://share.streamlit.io/ with the following coordinates:
 
 | Setting | Value |
 | --- | --- |
@@ -12,24 +12,16 @@ Create a **new app** at https://share.streamlit.io/ with the following coordinat
 | Branch | `portfolio-4.0-review` |
 | Main file path | `dashboard/app.py` |
 | Python version (Advanced settings) | 3.12 (tested) |
-| App URL | Choose a new available subdomain; do not replace the existing main deployment |
-| Secrets | None required for data mode; for actual generative AI, enable the server-side settings below |
+| App URL | `urban-pulse-review` (already in use); choose a different available subdomain for a recovery copy |
+| Secrets | None required. Public assistant does not invoke generative AI. |
 
 Do not set `URBAN_PULSE_API` to localhost on the hosted app. Do not upload the private legacy database, generated cache, logs, validation folder, .env files or virtual environment. Dependencies are in `requirements.txt`. The review branch and its public CSVs are already available from GitHub.
 
 Official deployment documentation: https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy
 
-## Optional actual AI (server-side secrets only)
+## Public evidence mode
 
-In the deployment dashboard Advanced settings → Secrets, add:
-
-```toml
-URBAN_PULSE_AI_ENABLED = "1"
-URBAN_PULSE_AI_MODEL = "gpt-6.1-terra"
-OPENAI_API_KEY = "YOUR_OWN_API_KEY"
-```
-
-Only set a real key through the hosting provider's secure secret settings. Never commit it or paste it in a chat. OpenAI API usage is billable and separate from ChatGPT subscriptions; configure budget limits before public use. With no key or an unavailable model, the deterministic answer remains functional and accurately labelled. A successful live AI test requires a configured key and valid model access. The optional AI note cannot replace calculated facts and is capped at 10% of combined analysis characters (conservative text count).
+The deployed dashboard is a deterministic Python application. No paid AI API key is required or used. The optional model adapter is retained in the backend for historical tests but is not called from the public assistant. Public data providers still have usage limits and hosting may sleep.
 
 ## Acceptance checklist
 
@@ -40,7 +32,7 @@ Only set a real key through the hosting provider's secure secret settings. Never
 - [ ] Flood & adaptation: calculations, hypothetical constraints and reset work without a source connection.
 - [ ] Data & methodology: 30-day archived coverage is 2,880/2,880 distinct keys; evidence ZIP downloads and its file hashes match.
 - [ ] Sources & provenance: nine endpoint status cards, exact URLs, timestamps, stale warnings, export; no invented values.
-- [ ] Weather assistant: deterministic reply and, with a configured key, successful separate model interpretation limited to 10% of combined analysis characters (conservative text count).
+- [ ] Weather assistant: deterministic reply, source provenance and no generative AI calls.
 - [ ] About me: project history and assistance disclosure are visible.
 - [ ] Test desktop and mobile viewport; no clipping or unexpected horizontal scrolling.
 - [ ] Main deployment is unchanged. Merge only after owner approval.

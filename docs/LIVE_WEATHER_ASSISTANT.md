@@ -19,29 +19,9 @@ Airport humidity is a Magnus-formula approximation derived from the observed tem
 
 ## Weather assistant
 
-The router accepts short Vietnamese/English queries, selects district(s) and permitted analysis tasks (current, comparison, history, outlook, weather-source alignment, terrain and station). All calculations run in Python on validated sources; no language model is required. The default Evidence engine is rule-based, not a generative AI. In 4.3.1 the complete computed answer is always displayed; optional AI interpretation is a separate plain-text note of at most 10% of combined analysis characters (excluding whitespace and Markdown markers from computed text). Notes with numeric characters, URLs or markup are rejected. This limits displayed text, not semantic error or software authorship. With the optional model enabled, the server sends the user's question, last two questions, and a bounded public evidence pack to the OpenAI Responses API. It does not pass local file contents, credentials, raw legacy records, or arbitrary URLs. No external tools or writes are available to the model. Source keys and timestamps are shown alongside the answer, and deterministic calculations remain the main answer. LLM responses can still make errors; source data and computed evidence take precedence.
+The router accepts short Vietnamese/English queries, selects district(s) and permitted analysis tasks (current, comparison, history, outlook, weather-source alignment, terrain and station). All calculations run in Python on validated sources; no language model is required. The public Evidence engine is rule-based, not a generative AI. It displays computed answers with source keys, timestamps and limits. The public dashboard does not send questions or evidence to any external model provider, even if a legacy AI environment variable is set. Questions are limited to 600 characters and session history retains the last 20 messages. Avoid entering personal information.
 
-In Windows PowerShell, optional AI configuration (only in the current session):
-
-```powershell
-$env:URBAN_PULSE_AI_ENABLED = "1"
-$env:URBAN_PULSE_AI_MODEL = "gpt-6.1-terra"
-# Prompt for a key without echoing it (PowerShell 5.1).
-$secret = Read-Host "OpenAI API key" -AsSecureString
-$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
-Remove-Variable secret
-& ".\start.bat"
-```
-
-The app functions without that configuration; no credential should be committed or sent in chat. To disable model calls set `URBAN_PULSE_AI_ENABLED=0`. For Streamlit hosting configure **Secrets** on the deployment dashboard (not the repository):
-
-```toml
-URBAN_PULSE_AI_ENABLED = "1"
-URBAN_PULSE_AI_MODEL = "gpt-6.1-terra"
-OPENAI_API_KEY = "YOUR_SERVER_SIDE_KEY"
-```
-
-AI requests are optional and billable. The code caps requests per process at 4/minute and 80/24h (including failures), limits questions to 600 characters and response tokens to 1600; session history retains the last 20 messages. These in-memory caps reset on restart and multiply across worker processes. For public deployments use provider-side spend limits and authentication if enabling the model; the unkeyed deterministic mode is a safer public default. Requests use `store: false`; provider data policies still apply. No private user information should be entered. The model adapter falls back to computed evidence on network errors, incomplete output or rate limits. Live model output has not been verified without a user-configured API key; tests mock the Responses API. [Responses API guide](https://developers.openai.com/api/docs/guides/migrate-to-responses).
+An optional model adapter from earlier review iterations remains in the backend and its mocked unit tests for development history. It is not connected to the public interface and no API key is needed. The prior 10% cap concerned generated commentary, not development authorship. AI-assisted development is disclosed in Project origins.
 
 ## Verification (2026-12-24 ICT)
 
@@ -50,4 +30,4 @@ AI requests are optional and billable. The code caps requests per process at 4/m
 - 10/10 district fixture profiles pass; 15/15 existing page checks across offline, standalone and HTTP fixtures pass; dedicated assistant chat, sources, clear and district-to-chat navigation checks pass.
 - Real Chromium: map, district navigation and typed chat prompt (live data), sources, mobile 390 px with no horizontal overflow; zero page errors.
 - Original reference CSV SHA-256 unchanged: current `91b3f67e0d87312d09385d3fbeeadf419362385f79dd2aac6ef5a9102779b43c`, history `b8c5389146049fee2489ca4f4a74883dc2f109d4ad261c85b07fbefb429d950b`.
-- Review branch only; public deployment, real key-enabled LLM usage and long-duration production quotas still need review. No claim of absence of all bugs is made.
+- Historical pre-deployment check; the public deployment is recorded in the release report. Long-duration hosting/provider quotas are not guaranteed. No claim of absence of all bugs is made.

@@ -3,12 +3,16 @@
 
 A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
 
+**[Open the public Urban Pulse dashboard](https://urban-pulse-review.streamlit.app/)** · No account or paid AI API required.
+
+This public edition is hosted independently from the original `main` branch. Its Weather assistant is a deterministic Python evidence engine, not a generative chatbot.
+
 ## What it does
 
 | Module | Features |
 |---|---|
 | District explorer | Ten historical district polygons, one-click profiles, five-minute primary data checks, 30/365-day history, MET Norway forecast comparisons, NASA POWER solar history and SRTM terrain samples |
-| Weather assistant | Vietnamese/English interactive questions, evidence routing, source timestamps, optional real language-model synthesis, automatic rule-based fallback |
+| Weather assistant | Vietnamese/English interactive questions, evidence routing, source timestamps, rule-based analysis without a generative model or API key |
 | Overview | 13 environmental variables, derived heat gap, forecast, descriptive threshold-hour counts |
 | Compare areas | Four study contexts; 7, 14 or 30 complete days; matched-hour summaries, daily trends, clock-hour profiles, Pearson association and CSV |
 | Flood & building adaptation | Road/floor/sill elevations, assumed exterior water level, before/after entrance margins, ceiling clearance and a hypothetical constraint trade-off |
@@ -18,13 +22,13 @@ A student-led software engineering project by Phạm Đình Nghị, developed wi
 
 For the student’s research direction, development history and assistance disclosure, see [Project origins](docs/PROJECT_ORIGINS.md).
 
-The project is entirely software-based. It does not require sensors, IoT hardware or an API key for its deterministic analysis. Optional generative AI uses a server-side OpenAI API key; see the [weather assistant setup and validation](docs/LIVE_WEATHER_ASSISTANT.md).
+The project is entirely software-based. It does not require sensors, IoT hardware or an API key for its deterministic analysis. The public dashboard does not invoke the legacy optional model adapter; see [weather assistant and validation](docs/LIVE_WEATHER_ASSISTANT.md).
 
 See [District Explorer 4.2 documentation](docs/DISTRICT_EXPLORER.md) for geography, six public data provider families, source provenance and validation. [City Explorer 4.1](docs/CITY_EXPLORER.md) remains historical.
 
 Version 4.3 adds a shared five-minute weather/AWC poller, IEM local station archive, 24-hour airport observation timeline, humidity derivation, a bilingual weather assistant and a visual refresh. Data retrieval frequency is not observation frequency.
 
-Version 4.3.1 keeps the full calculation engine independent of generative AI and limits optional AI interpretation to 10% of combined analysis characters (conservative text count). The source directory displays live provider status and provenance. This runtime limit is not a claim of authorship percentage.
+Version 4.3.1 keeps the full calculation engine independent of generative AI. The final public dashboard uses only the deterministic engine; the earlier optional adapter remains in source history and unit tests. The source directory displays live provider status and provenance. AI-assisted development is disclosed in Project origins.
 
 ## Run
 
@@ -40,7 +44,7 @@ python launch.py
 
 Dashboard: http://localhost:8510 · API documentation: http://127.0.0.1:8010/docs · Coverage diagnostics: http://127.0.0.1:8010/quality?days=30
 
-**Standalone dashboard / Streamlit Community Cloud:** choose the repository, branch and `dashboard/app.py` as entrypoint. Streamlit directly calls the shared service layer when the local API URL is not supplied. Dependencies are in the root `requirements.txt`. The same interface and analysis work without separately deploying FastAPI. See [separate review deployment](docs/DEPLOYMENT.md).
+**Standalone dashboard / Streamlit Community Cloud:** choose the repository, branch and `dashboard/app.py` as entrypoint. Streamlit directly calls the shared service layer when the local API URL is not supplied. Dependencies are in the root `requirements.txt`. The same interface and analysis work without separately deploying FastAPI. See [public deployment and recovery](docs/DEPLOYMENT.md) and the [public release record](docs/PUBLIC_RELEASE.md).
 
 ## Architecture
 
