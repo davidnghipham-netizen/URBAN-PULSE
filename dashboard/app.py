@@ -285,9 +285,9 @@ elif page=="About me":
         with story:
             st.title("Phạm Đình Nghị")
             st.caption("Student developer · Ho Chi Minh City, Vietnam")
-            st.markdown('<div class="about-lead">I started with a few steps between the pavement and a front door.</div>',unsafe_allow_html=True)
-            st.write("Ho Chi Minh City is the city I call home. During the Green City project, I drew alternative street layouts and walking routes. I found myself returning to a detail I had initially overlooked: the small space where the street ends and a home begins.")
-            st.write("Later, I read about a man on Đặng Thùy Trâm Street who had to keep the brake on as he wheeled his motorbike down into his house. The road had been raised to reduce flooding. I tried sketching changes to the entrance, but I did not know enough about the building to say whether they would work.")
+            st.markdown('<div class="about-lead">It started with a few steps between the road and a front door.</div>',unsafe_allow_html=True)
+            st.write("When you grow up in Ho Chi Minh City, you stop noticing a lot of things. Flooded alleys, jammed corners, heat coming off the asphalt. It just feels like part of living here. I did not think much about it either, until I was drawing street layouts for the Green City project and got stuck on something small: the narrow strip where the pavement ends and someone's house actually starts.")
+            st.write("Then I saw a photo of a man on Đặng Thùy Trâm Street. The road outside had been raised to keep water out, so his living room ended up below street level. Every evening he had to hold the brake just to keep his motorbike from sliding down into his own house. I kept thinking about how tiring that must be to do every single day. I tried sketching a ramp, a different doorway, anything that might make it easier. Halfway through, I put the pencil down. I honestly did not know enough about load, concrete, or how an old wall behaves to pretend my drawing would work in real life. It felt unfair to fix someone's home on paper when I did not even understand what was holding it up.")
         with portrait:
             st.image(str(ROOT/"dashboard/assets/nghi-school-corridor.webp"),caption="A moment at school.",width="stretch")
         st.markdown('<div class="about-rule"></div>',unsafe_allow_html=True)
@@ -296,10 +296,14 @@ elif page=="About me":
             st.image(str(ROOT/"dashboard/assets/nghi-school-moment.webp"),caption="School days.",width="stretch")
         with reflection:
             st.subheader("What Urban Pulse became")
-            st.write("In September 2026, I began a small Python prototype to explore heat and air quality in four urban settings. What interested me most was not just seeing different numbers, but finding out why they differed, what the sources could tell me, and where my own assumptions needed to change.")
-            st.write("I am still learning how existing buildings can adapt to a changing city without losing what already works. I want to become better at measuring the limits of a problem before trying to solve it. Urban Pulse is part of that learning, and a way of turning familiar places into questions I can study.")
+            st.write("In September 2026, I started messing around with a small Python script just to look at heat and air quality in four parts of the city. Nothing big. I was tired of guessing and wanted to see what the numbers actually looked like next to each other. Sometimes they matched what I felt riding down the street; sometimes they completely threw me off.")
+            st.write("I am still figuring out how older buildings in a city like this can deal with worse weather without just being torn down and rebuilt. Right now, I mostly want to learn where the real limits of a problem are before jumping to a fix. This site is just my clumsy way of paying closer attention to places I have walked past a hundred times.")
         st.markdown('<div class="about-rule"></div>',unsafe_allow_html=True)
-        st.caption("I defined the research questions and ran local validation. I used AI assistance during implementation, testing, documentation and interface development; the public analysis engine uses deterministic Python calculations and does not call generative AI.")
+        st.subheader("A quick note")
+        st.write("This is my first independent project, built while I am still in high school. Everything here is a reference model made from public data, not on-site measurements. Some numbers might be off, incomplete, or outdated, so please do not use this site as an official source for navigation, construction, or safety decisions.")
+        st.write("I came up with the questions and checked what I could on my own laptop. I got help from online tools while sorting out some of the coding, testing, and layout, and the analysis engine itself runs on plain Python calculations.")
+        st.write("Thank you for taking the time to read this and look around. If you notice a mistake, a broken number, or something I missed about your own neighborhood, I would genuinely love to hear it. I am still learning.")
+
 
 else:
     @st.fragment(run_every="60s" if auto_refresh and not archive and load_rain else None)
