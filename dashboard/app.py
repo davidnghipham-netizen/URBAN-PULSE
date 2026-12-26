@@ -265,30 +265,41 @@ elif page=="Weather assistant":
 elif page=="Sources & provenance":
     from dashboard.source_view import render_sources
     render_sources()
-# The biography is deliberately self-contained, with no network calls.
+# The biography uses the author's own photographs and does not require live feeds.
 elif page=="About me":
-    st.title("Phạm Đình Nghị")
-    st.caption("Student developer · Ho Chi Minh City, Vietnam")
-    intro,project=st.columns([1.35,1],gap="large")
-    with intro:
-        st.subheader("Why I started Urban Pulse")
-        st.write("I began Urban Pulse with a question about the city I call home. During Green City, I drew streets and walking routes in Ho Chi Minh City. I kept returning to the few steps between the pavement and someone's front door. When a road is raised, the water may move elsewhere, but the house remains.")
-        st.write("In September 2026, I started a small Python prototype to examine heat and air quality across four urban settings. As the project grew, I wanted to look beyond a single number: where the data came from, what it could tell me, and what it could not.")
-        st.write("I am interested in the ways existing buildings can adapt without losing what is already there. Urban Pulse is a way for me to ask better questions before proposing a solution.")
-        st.subheader("My approach")
-        st.write("I defined the research questions and study contexts and ran local validation. I used AI assistance for implementation, testing, documentation and interface improvements. The calculations and source checks are independent of generative AI. I distinguish model estimates from measurements and regard building scenarios as illustrations, not engineering certifications.")
-        st.link_button("Source code and development history","https://github.com/davidnghipham-netizen/URBAN-PULSE")
-    with project:
-        with st.container(border=True):
-            st.subheader("From street to entrance")
-            st.caption("Illustrative elevation diagram · original road = 0 cm")
-            chart(cross_section(flood_scenario(40,10,10,20,40,20,275)),350,"Elevation (cm)",legend_bottom=True)
-            st.write("The underlying question is how an existing doorway and floor can be studied when the road level changes.")
-        with st.container(border=True):
-            st.subheader("Next research questions")
-            st.markdown("""- Survey actual road, floor and sill elevations.
-- Compare model outputs with local measurements.
-- Investigate structural and accessibility constraints.""")
+    with st.container(key="about_profile"):
+        st.markdown("""
+<style>
+.st-key-about_profile {max-width:1100px;margin:0 auto}
+.st-key-about_profile [data-testid="stImage"] img {width:100%;height:auto;border-radius:14px;display:block}
+.st-key-about_profile [data-testid="stMarkdownContainer"] p {font-size:1.04rem;line-height:1.78}
+.st-key-about_profile .about-lead {font-family:Georgia,serif;font-size:clamp(1.2rem,2.4vw,1.65rem);line-height:1.55;color:#F1F6FF;letter-spacing:-.025em;margin:.65rem 0 1rem}
+.st-key-about_profile .about-rule {height:1px;background:linear-gradient(90deg,#5DEAD1,#33496C 54%,transparent);margin:.35rem 0}
+.st-key-about_profile [data-testid="stImageCaption"] {color:#ADC0DC;font-size:.84rem;text-align:left}
+@media(max-width:700px) {
+    .st-key-about_profile [data-testid="stMarkdownContainer"] p {font-size:1rem;line-height:1.7}
+}
+</style>
+""",unsafe_allow_html=True)
+        story,portrait=st.columns([1.12,1],gap="large",vertical_alignment="center")
+        with story:
+            st.title("Phạm Đình Nghị")
+            st.caption("Student developer · Ho Chi Minh City, Vietnam")
+            st.markdown('<div class="about-lead">I started with a few steps between the pavement and a front door.</div>',unsafe_allow_html=True)
+            st.write("Ho Chi Minh City is the city I call home. During the Green City project, I drew alternative street layouts and walking routes. I found myself returning to a detail I had initially overlooked: the small space where the street ends and a home begins.")
+            st.write("Later, I read about a man on Đặng Thùy Trâm Street who had to keep the brake on as he wheeled his motorbike down into his house. The road had been raised to reduce flooding. I tried sketching changes to the entrance, but I did not know enough about the building to say whether they would work.")
+        with portrait:
+            st.image(str(ROOT/"dashboard/assets/nghi-school-corridor.webp"),caption="A moment at school.",width="stretch")
+        st.markdown('<div class="about-rule"></div>',unsafe_allow_html=True)
+        photograph,reflection=st.columns([1,1.12],gap="large",vertical_alignment="center")
+        with photograph:
+            st.image(str(ROOT/"dashboard/assets/nghi-school-moment.webp"),caption="School days.",width="stretch")
+        with reflection:
+            st.subheader("What Urban Pulse became")
+            st.write("In September 2026, I began a small Python prototype to explore heat and air quality in four urban settings. What interested me most was not just seeing different numbers, but finding out why they differed, what the sources could tell me, and where my own assumptions needed to change.")
+            st.write("I am still learning how existing buildings can adapt to a changing city without losing what already works. I want to become better at measuring the limits of a problem before trying to solve it. Urban Pulse is part of that learning, and a way of turning familiar places into questions I can study.")
+        st.markdown('<div class="about-rule"></div>',unsafe_allow_html=True)
+        st.caption("I defined the research questions and ran local validation. I used AI assistance during implementation, testing, documentation and interface development; the public analysis engine uses deterministic Python calculations and does not call generative AI.")
 
 else:
     @st.fragment(run_every="60s" if auto_refresh and not archive and load_rain else None)

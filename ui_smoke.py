@@ -51,5 +51,7 @@ for page in pages:
         app.sidebar.radio(key="dataset_mode").set_value("Latest model data").run();check()
     elif page=="About me":
         assert app.title[0].value=="Phạm Đình Nghị"
+        assert len(app.get("imgs"))==2, "Both author photographs must render"
+        assert not any("source code" in b.label.lower() for b in app.get("link_button"))
     print("PASS:",page,flush=True)
 print("5/5 Streamlit pages passed, plus comparison modes, history filters, archive and flood interactions.")
