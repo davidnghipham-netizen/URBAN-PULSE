@@ -1,7 +1,7 @@
 # Urban Pulse — Portfolio Edition 4.3.1
 **Urban environmental analytics & flood-adaptation scenarios for existing buildings**
 
-A student-led software engineering project by Phạm Đình Nghị, developed with AI-assisted implementation and testing, exploring thermal exposure, air-quality indicators and building entrances in Ho Chi Minh City. The project connects public environmental model data with transparent, reproducible engineering calculations. Inspired by road-raising challenges in which existing houses may lie below a newly raised road.
+Where weather meets pavement: a data-led look at heat, flooding, and the streets of Ho Chi Minh City.
 
 **[Open the public Urban Pulse dashboard](https://urban-pulse-review.streamlit.app/)** · No account or paid AI API required.
 
