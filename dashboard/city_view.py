@@ -94,8 +94,8 @@ def basemap_layers():
 
 def render_city_map(snapshot):
     st.title("Ho Chi Minh City · District explorer")
-    st.caption("Central Saigon • 10 historical district research zones • 2020 boundary geography")
-    st.markdown('<div class="up-hero"><strong>Saigon, in focus.</strong><span>Select a district to explore its microclimate indicators and environmental evidence.</span></div>',unsafe_allow_html=True)
+    st.caption("Central Ho Chi Minh City · 10 historical district research zones · 2020 boundaries")
+    st.markdown('<div class="up-hero"><strong>Saigon, in focus.</strong><span>Select a district to explore modelled weather, historical patterns and local engineering questions.</span></div>',unsafe_allow_html=True)
     weather=snapshot["sources"]["weather"];air=snapshot["sources"]["air"]
     grids={k:{tuple(r[k+"_grid"]) for r in snapshot["areas"] if r[k+"_grid"]} for k in ("weather","air")}
     a,b=st.columns(2)
@@ -158,7 +158,7 @@ def render_city_map(snapshot):
     st.download_button("Download district snapshot (CSV)",export.to_csv(index=False).encode("utf-8-sig"),"urban_pulse_district_current.csv","text/csv",width="stretch")
 
 def station_context(snapshot):
-    st.subheader("Independent observation · Tân Sơn Nhất airport")
+    st.subheader("Airport observation · Tân Sơn Nhất")
     station=snapshot.get("station")
     src=snapshot["sources"]["station"]
     st.caption(status_line("NOAA / Aviation Weather Center METAR (VVTS)",src))
@@ -370,7 +370,7 @@ def render_area(snapshot,key):
     b.metric("Apparent temperature",fmt(row["apparent_temperature"]," °C"))
     c.metric("Humidity",fmt(row["relative_humidity_2m"]," %",0))
     d.metric("PM2.5",fmt(row["pm2_5"]," µg/m³"))
-    st.caption(f"Weather valid {row['weather_time'] or 'unavailable'} ICT · Air validity {row['air_time'] or 'unavailable'} ICT")
+    st.caption(f"Weather model time: {row['weather_time'] or 'unavailable'} ICT · Air-quality model time: {row['air_time'] or 'unavailable'} ICT")
     for source in ("weather","air"):
         age=row.get(source+"_valid_age_seconds")
         if age is not None and (age>7200 or age < -3600):st.warning(f"{source.title()} model validity differs substantially from current time. Treat these values as time-stamped estimates.")
@@ -381,7 +381,7 @@ def render_area(snapshot,key):
         extra=extra_service().profile(key)
     now,history,climate,evidence=st.tabs(["Current conditions","History & outlook","Climate & terrain","Data & evidence"])
     with now:
-        st.subheader("Current environmental conditions")
+        st.subheader("Current model estimates")
         st.write("**Modelled weather:** "+weather_label(row.get("weather_code"))+".")
         a,b,c,d=st.columns(4)
         a.metric("Wind",fmt(row["wind_speed_10m"]," km/h"))
@@ -398,7 +398,7 @@ def render_area(snapshot,key):
         if row["heat_gap"] is not None:
             gap=row["heat_gap"]
             comparison=f"{abs(gap):.1f} °C {'higher' if gap>0 else 'lower'} than the air temperature" if gap else "equal to air temperature at displayed precision"
-            st.write("The modeled apparent temperature is "+comparison+". This does not measure indoor comfort.")
+            st.write("The modelled apparent temperature is "+comparison+". This does not measure indoor comfort.")
         st.subheader("Independent forecast comparison")
         render_weather_crosscheck(row,snapshot,extra)
     with history:

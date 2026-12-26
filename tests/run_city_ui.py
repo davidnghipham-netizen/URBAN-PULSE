@@ -36,6 +36,6 @@ def main():
                 app.radio(key="city_history").set_value("Recent 30 days + 7-day outlook").run();check(app)
             app.button(key="city_back").click().run();check(app)
             assert "District explorer" in app.title[0].value
-            print("PASS:",area[0],flush=True)
+            print("PASS:",key,flush=True)
         print("10/10 district profiles and map rendering passed (synthetic fixture)")
 if __name__=="__main__":main()

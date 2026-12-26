@@ -250,7 +250,7 @@ if page not in ("About me","City explorer","Weather assistant","Sources & proven
     if st.sidebar.button("Fetch latest model data",width="stretch"):
         st.session_state["force_refresh_once"]=True
         snapshot_data.clear()
-    st.sidebar.caption("Optional refresh: 60 s · source cache: 15 min · manual cooldown: 2 min.")
+    st.sidebar.caption("Original four-context dataset: optional display refresh every minute; source cache 15 min; manual cooldown 2 min. The City explorer uses a separate 5-minute cache for its primary feeds.")
 st.sidebar.divider()
 st.sidebar.caption(f"Phạm Đình Nghị · v{__version__}")
 st.sidebar.caption("Model estimates · not on-site measurements")
@@ -344,7 +344,7 @@ else:
                     elif gap<0:
                         st.write("The modelled apparent temperature is lower than air temperature; apparent temperature combines environmental influences and is not a direct measurement of personal comfort.")
                     else:
-                        st.write("The two modelled temperature values are equal at displayed precision.")
+                        st.write("The two modelled temperature values are equal.")
                 else:
                     st.info("Both temperature values are needed to calculate a heat gap.")
                 if row.get("wind_kmh") is not None:
@@ -482,7 +482,7 @@ else:
                         chart(fig,350,selected,"Clock hour (ICT)")
                         st.caption("Average at each local clock hour over timestamps shared by all four contexts; hourly sample count is available on hover.")
                         csv_button("Export clock-hour profile",profile,"urban_pulse_clock_hour.csv")
-                    else:st.info("No matched hourly observations.")
+                    else:st.info("No matched hourly model values.")
                 else:
                     st.caption("Explore paired hourly model values for a single context, not causal relationships.")
                     context=st.selectbox("Context",list(SITES),key="association_context")
@@ -693,7 +693,7 @@ else:
             st.subheader("Sources and assumptions")
             st.markdown("- [Weather forecast model — Open-Meteo](https://open-meteo.com/en/docs)\n- [Air quality forecasts — Open-Meteo / Copernicus CAMS](https://open-meteo.com/en/docs/air-quality-api)")
             st.write("The weather and air-quality values are public model estimates. The global CAMS atmospheric model grid is approximately 45 km, so neighbouring contexts may share air-quality values. The timestamps use ICT (UTC+7).")
-            st.write("The service requests each source in a batch, preserves missing values as null and caches valid source responses in SQLite for 15 minutes. Historical comparisons use matched time keys, complete-day aggregation and descriptive paired association; rainfall is never used to calculate water depth.")
+            st.write("For this original four-context dataset, the service batches each source, preserves missing values as null and caches successful responses for 15 minutes in SQLite (or memory if SQLite is unavailable). The district explorer has separate source-specific intervals. Historical comparisons use matched time keys, complete-day aggregation and descriptive paired association; rainfall is never used to calculate water depth.")
             if not archive:
                 with st.expander("Recent successful source retrievals"):
                     try:

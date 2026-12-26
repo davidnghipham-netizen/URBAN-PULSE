@@ -52,6 +52,8 @@ for page in pages:
     elif page=="About me":
         assert app.title[0].value=="Phạm Đình Nghị"
         assert len(app.get("imgs"))==2, "Both author photographs must render"
+        assert any(h.value=="Get in touch" for h in app.subheader)
+        assert any("mailto:" in m.value and "tel:" in m.value for m in app.markdown), "Contact links must render"
         assert not any("source code" in b.label.lower() for b in app.get("link_button"))
     print("PASS:",page,flush=True)
 print("5/5 Streamlit pages passed, plus comparison modes, history filters, archive and flood interactions.")

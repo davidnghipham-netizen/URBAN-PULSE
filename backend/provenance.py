@@ -8,14 +8,14 @@ from .districts import AREAS
 # Source types distinguish station reports, predictive models and reference assets.
 DETAILS={
     "weather":(WEATHER,"Model forecast / current conditions","5 min","Temperature, humidity, wind, rain, pressure, cloud, dew point","CC BY 4.0; non-commercial free API. Representative grid, not station data."),
-    "air":(AIR,"CAMS model via Open-Meteo","5 min","PM2.5, PM10, US AQI","CC BY 4.0; CAMS attribution. Not a street sensor."),
+    "air":(AIR,"CAMS model via Open-Meteo","5 min","PM2.5, PM10, US AQI","CC BY 4.0; CAMS attribution. Global model grid ~45 km, native three-hourly data and model updates every 12 hours; not a street sensor."),
     "station":(METAR,"Airport station report · VVTS","5 min","Air temperature, dew point, wind, derived humidity","US NOAA/NWS AWC. Airport only; observation cadence is provider-controlled."),
     "iem":(IEM,"Same airport station archive · VVTS","15 min","Historical station reports, 24-hour view","Iowa State University IEM. Same station as NOAA; not independent."),
     "recent":(WEATHER,"Historical model + forecast","6 h","Thirty historical days and seven-day outlook","Forecast separated from past model values; no observed district totals."),
     "annual":(ARCHIVE,"Historical reanalysis/model","24 h","365-day daily temperature and precipitation","Window ends seven days before today; not measured station history."),
     "met":(MET,"Independent forecast model","≥30 min / provider expiry","Hourly model comparison","MET Norway. Forecast valid-time matching; model agreement is not accuracy."),
     "nasa":(NASA,"Regional model/analysis","24 h","Daily temperature, precipitation, solar exposure","NASA POWER. Regional point/grid, not a district sensor."),
-    "terrain":(TERRAIN,"Terrain reference sample","7 days","Five SRTM elevation samples per district","SRTM v3, ~90 m grid. Static reference, not surveyed building elevation."),
+    "terrain":(TERRAIN,"Terrain reference sample","7 days","Five SRTM elevation samples per district","SRTM v3, ~90 m grid. Static reference, not surveyed building elevation or a full district elevation range."),
 }
 REFERENCE=[
     ("2020 ADM2 district boundaries","https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM2/","geoBoundaries / OCHA ROAP / Government of Viet Nam · historical geography; CC BY 3.0 IGO. Not present administrative boundaries."),
