@@ -303,6 +303,9 @@ elif page=="About me":
         st.write("This is my first independent project, built while I am still in high school. Everything here is a reference model made from public data, not on-site measurements. Some numbers might be off, incomplete, or outdated, so please do not use this site as an official source for navigation, construction, or safety decisions.")
         st.write("I came up with the questions and checked what I could on my own laptop. I got help from online tools while sorting out some of the coding, testing, and layout, and the analysis engine itself runs on plain Python calculations.")
         st.write("Thank you for taking the time to read this and look around. If you notice a mistake, a broken number, or something I missed about your own neighborhood, I would genuinely love to hear it. I am still learning.")
+        st.markdown('<div class="about-rule"></div>',unsafe_allow_html=True)
+        st.subheader("Get in touch")
+        st.markdown("**Email** · [david.nghipham@gmail.com](mailto:david.nghipham@gmail.com)  \n**Phone** · [+84 768 222 009](tel:+84768222009)")
 
 
 else:
