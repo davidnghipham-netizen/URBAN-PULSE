@@ -3,6 +3,7 @@ import time
 import streamlit as st
 from backend.assistant import MAX_QUESTION, SOURCES, LINKS, evidence, structured_answer
 from backend.city import AREAS
+from backend.assistant_prompts import QUESTION_GROUPS, POPULAR
 from dashboard.city_view import city_service,extra_service,fmt,status_line
 
 def show_message(item):
@@ -44,12 +45,21 @@ def render_assistant():
                 st.caption(status_line(SOURCES[source],snap["sources"][source]))
         live_context()
     with left:
-        st.markdown("**Try a question**")
-        a,b=st.columns(2)
-        suggestions=[("Hôm nay thời tiết thế nào?",a),("Ngày mai có mưa không?",b),("Nhiệt độ 30 ngày qua thay đổi thế nào?",a),("Quận nào nóng nhất hiện tại?",b)]
+        st.markdown("**Try a question · Hỏi thử**")
+        lang=st.radio("Question language",["Tiếng Việt","English"],horizontal=True,key="assistant_prompt_lang",label_visibility="collapsed")
+        index=1 if lang=="Tiếng Việt" else 2
+        questions={q[0]:q[index] for _,_,_,group in QUESTION_GROUPS for q in group}
         prompt=None
-        for i,(q,col) in enumerate(suggestions):
-            if col.button(q,key="assistant_suggest_"+str(i),width="stretch"):prompt=q
+        a,b=st.columns(2)
+        for i,key in enumerate(POPULAR):
+            if (a if i%2==0 else b).button(questions[key],key="assistant_suggest_"+str(i),width="stretch"):prompt=questions[key]
+        with st.expander("Thêm câu hỏi · More questions ("+str(len(questions))+" topics)"):
+            categories={key:(vi if index==1 else en) for key,vi,en,_ in QUESTION_GROUPS}
+            category=st.radio("Chủ đề · Topic",list(categories),format_func=categories.get,horizontal=True,key="assistant_prompt_category")
+            group=next(group for key,_,_,group in QUESTION_GROUPS if key==category)
+            cols=st.columns(2)
+            for i,q in enumerate(group):
+                if cols[i%2].button(q[index],key="assistant_extra_"+q[0],width="stretch"):prompt=q[index]
         for item in st.session_state["assistant_chat"]:show_message(item)
         question=st.chat_input("Ví dụ: Ngày mai Quận 3 có mưa không?",max_chars=MAX_QUESTION,key="assistant_input")
         question=(question or prompt or "").strip()

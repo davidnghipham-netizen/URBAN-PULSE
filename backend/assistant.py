@@ -37,11 +37,11 @@ def _topic(q):
     has=lambda *w:_words(q,*w)
     topics=[]
     for name,words in (
-        ("temperature",("temperature","nhiet do","nong","lanh","hot","heat","hottest","coolest","mat nhat","nong nhat","feels like","cam nhan","oi buc","oi")),
-        ("humidity",("humidity","humid","do am","am uot","oi buc")),
-        ("rain",("rain","rainfall","precipitation","mua","luong mua","umbrella","ao mua")),
+        ("temperature",("temperature","nhiet do","warm","warmest","nong","lanh","hot","heat","hottest","coolest","mat nhat","nong nhat","feels like","cam nhan","oi buc","oi")),
+        ("humidity",("humidity","humid","do am","am uot","oi buc","am nhat")),
+        ("rain",("rain","raining","rainfall","precipitation","mua","luong mua","umbrella","ao mua")),
         ("air",("air quality","aqi","pm2.5","pm10","o nhiem","khong khi","bui min","chat luong khong khi")),
-        ("wind",("wind","gio manh","toc do gio","gio co","gio the nao","huong gio")),
+        ("wind",("wind","gio manh","toc do gio","gio the nao","huong gio")),
         ("cloud",("cloud","cloudy","may mu","nhieu may","it may","troi may","nang","troi quang","sunny")),
     ):
         if has(*words):topics.append(name)
@@ -61,11 +61,14 @@ def route(question,default):
     if has("airport","station","metar","san bay","tan son nhat","quan trac","iem","noaa"):intents.append("station")
     if has("history","historical","lich su","qua khu","30 ngay","30 days","trend","xu huong","thang qua","hom qua","yesterday"):intents.append("history")
     if re.search(r"\b(?:last|past)\s+\d+\s+days\b|\b\d+\s+ngay qua\b",q):intents.append("history")
-    if has("year","annual","365","nam qua","mot nam","12 thang","365 ngay"):intents.append("annual")
+    if has("year","annual","365","nam qua","mot nam","12 thang","365 ngay"):
+        intents.append("annual")
+        if "history" in intents and not has("30 ngay","30 days","thang qua"):intents.remove("history")
     if has("forecast","tomorrow","outlook","du bao","ngay mai","ngay mot","tuan toi","7 ngay","7 days","next week","next 24 hours","24 gio","24 hours","chieu nay","toi nay","sang mai","later today","tonight","this afternoon","will it rain","will it"):
         intents.append("forecast")
     # Rain without a past/future qualifier means conditions today plus today's outlook.
     if re.search(r"\b(?:next\s+)?[1-7]\s*(?:days|ngay)\s*(?:toi|nua)\b|\bnext\s+[1-7]\s+days\b",q):intents.append("forecast")
+    if "history" in intents and "forecast" in intents and not has("forecast","du bao","tomorrow","ngay mai","tuan toi","next week") and not re.search(r"\bnext\s+\d+\s+days\b",q):intents.remove("forecast")
     if "rain" in _topic(q) and not any(x in intents for x in ("history","annual","station")) and not has("hien tai","bay gio","right now","currently","dang mua","now"):
         intents.append("forecast")
     if has("terrain","elevation","solar","dia hinh","cao do","mat troi","nasa","srtm","ngap","flood"):intents.append("terrain")
@@ -125,7 +128,7 @@ def evidence(city,extra,question,default):
                 result["forecast"][key]=forecast
         if "annual" in intents:
             h=city.history(key,True);sources["annual"]=h["source"]
-            result["history"][key+":annual"]={"summary":summarize_days(h["rows"]),"indicators":weather_indicators(h["rows"])}
+            result["history"][key+":annual"]={"summary":summarize_days(h["rows"]),"indicators":weather_indicators(h["rows"]),"start":h["rows"][0]["date"] if h["rows"] else None,"end":h["rows"][-1]["date"] if h["rows"] else None}
         if "quality" in intents:
             met=extra.source("met:"+key);sources["met:"+key]={k:v for k,v in met.items() if k!="data"}
             data=met.get("data")
@@ -161,6 +164,65 @@ def _source_note(e,used,vi):
     if stale:
         return ("Dữ liệu lưu gần nhất từ "+", ".join(dict.fromkeys(stale))+"; nguồn chưa cập nhật lại được." if vi else "Using the last available data from "+", ".join(dict.fromkeys(stale))+"; a new retrieval was unsuccessful.")
     return ""
+
+
+def _light_touch(e,used):
+    """One optional, clearly figurative line based on observed answer context.
+
+    Never make a joke about flood risk, severe conditions, failed or stale feeds,
+    health-relevant air-quality questions, or missing observations.
+    """
+    vi=e["language"]=="vi";tr=lambda v,en:v if vi else en
+    intents=e["intents"];topics=e.get("topics",[]);rows=e["districts"]
+    if not used or not rows or any(e["sources"].get(k,{}).get("status") not in ("live","cache") for k in used):
+        return None
+    if any(x in intents for x in ("terrain","station","quality")) or "air" in topics or ("air" in used and any(r.get("us_aqi") is not None and r["us_aqi"]>=100 for r in rows)):
+        return None
+    # Keep a straight tone when there are obvious heavy-rain / storm / intense heat signals.
+    if any(r.get("weather_code") in (65,67,82,95,96,99) or
+           (r.get("apparent_temperature") is not None and r["apparent_temperature"]>=38) or
+           (r.get("wind_speed_10m") is not None and r["wind_speed_10m"]>=40) for r in rows):
+        return None
+    if any((r.get(feed+"_valid_age_seconds") or 0)>7200 or (r.get(feed+"_valid_age_seconds") or 0)<-3600 for r in rows for feed in ("weather","air") if feed in used):
+        return None
+    if "forecast" in intents:
+        forecasts=[day for series in e["forecast"].values() for day in series]
+        rain=[r.get("precipitation_sum") for r in forecasts]
+        highs=[r.get("temperature_2m_max") for r in forecasts]
+        if not forecasts or any(v is None or v>=10 for v in rain) or any(v is None or v>=35 for v in highs):
+            return None
+        if "rain" in topics:
+            return tr("Chiếc áo mưa có thể tạm nghỉ vai chính trong dự báo này.", "The umbrella may get a supporting role rather than the lead.") if max(rain)==0 else tr("Áo mưa xin một suất trong cốp xe, phòng khi trời đổi ý.", "Your raincoat has put in a request for a spot in the bag.")
+        return tr("Lịch của bầu trời đã lên — phần còn lại tùy bạn sắp xếp.", "The sky has pencilled in its schedule; the rest is up to you.")
+    if "compare" in intents:
+        field="relative_humidity_2m" if "humidity" in topics and "temperature" not in topics else "temperature_2m"
+        valid=[r for r in rows if r.get(field) is not None and r.get("weather_time")]
+        if len(valid)<2 or len({r["weather_time"] for r in valid})!=1:return None
+        values=[r[field] for r in valid]
+        return tr("Chưa cần trao cúp: các khu vực đang hòa nhau.", "No trophies yet: the areas are tied.") if max(values)==min(values) else tr("Có bảng xếp hạng, nhưng không cần tổ chức lễ trao huy chương.", "A leaderboard, yes. A medal ceremony, probably not.")
+    if "history" in intents or "annual" in intents:
+        changes=[h["indicators"].get("seven_day_change_c") for h in e["history"].values()]
+        if not changes or any(v is None for v in changes):return None
+        return tr("Thời tiết cũng có lịch sử riêng, chỉ là không cần viết nhật ký.", "Weather has a diary of its own; the numbers do the writing.")
+    if len(rows)!=1:return None
+    r=rows[0];temp=r.get("temperature_2m");feel=r.get("apparent_temperature");humidity=r.get("relative_humidity_2m")
+    if "weather" not in used or temp is None:return None
+    if "rain" in topics:
+        rain=r.get("precipitation")
+        if rain is None or rain>=2:return None
+        return tr("Áo mưa vẫn nên ở danh sách dự phòng, chứ không phải lên lịch đi diễn.", "The raincoat can stay on standby, not centre stage.") if rain==0 else tr("Có vẻ chiếc áo mưa đã được nhắc tên.", "Looks like the raincoat has been called up.")
+    if "humidity" in topics and "temperature" not in topics and humidity is not None:
+        return tr("Sài Gòn đôi lúc giống một phòng xông hơi không cần vé.", "Sometimes Saigon feels like a steam room without an admission ticket.") if humidity>=75 and temp>=28 else tr("Độ ẩm cũng có tiếng nói riêng trong cảm giác nóng lạnh.", "Humidity gets a vote in how the weather feels, too.")
+    if "wind" in topics and r.get("wind_speed_10m") is not None:
+        return tr("Gió là chiếc quạt miễn phí của thành phố — chỉ có điều không có nút chỉnh tốc độ.", "Wind is the city's free fan, just without a speed dial.")
+    if "cloud" in topics and r.get("cloud_cover") is not None:
+        return tr("Mây đang tự quyết phần trang trí bầu trời.", "The clouds have taken charge of decorating the sky.")
+    if (not topics or "temperature" in topics) and feel is not None and 29<=temp<34 and feel<38:
+        return tr("Sài Gòn hôm nay có vẻ thích chế độ 'ấm áp', nhưng hơi nhiệt tình.", "Saigon seems to have selected the 'warm' setting with a little too much enthusiasm.")
+    if (not topics or "temperature" in topics) and feel is not None and 23<=temp<29 and feel<32:
+        return tr("Nhiệt kế hôm nay có vẻ đang khá thư thái.", "The thermometer is having a rather relaxed day.")
+    return None
+
 
 
 def structured_answer(e):
@@ -257,7 +319,8 @@ def structured_answer(e):
         if s["mean_c"] is not None:parts.append(tr(f"nhiệt độ trung bình **{_number(s['mean_c'],' °C')}** ({s['temperature_days']}/{expected} ngày)",f"mean temperature **{_number(s['mean_c'],' °C')}** ({s['temperature_days']}/{expected} days)"))
         if s["peak_c"] is not None:parts.append(tr(f"mức nhiệt cao nhất {_number(s['peak_c'],' °C')}",f"highest daily maximum {_number(s['peak_c'],' °C')}"))
         if s["rain_mm"] is not None:parts.append(tr(f"tổng mưa trên các ngày có dữ liệu **{_number(s['rain_mm'],' mm')}** ({s['rain_days']}/{expected} ngày)",f"total rain on available days **{_number(s['rain_mm'],' mm')}** ({s['rain_days']}/{expected} days)"))
-        add(tr(f"**{area} — {expected} ngày đã qua:** ",f"**{area} — past {expected} days:** ")+("; ".join(parts) or tr("chưa có số liệu hợp lệ","no valid readings"))+".",feed)
+        label=tr(f"{expected} ngày đã qua",f"past {expected} days") if feed!="annual" else tr(f"giai đoạn 365 ngày ({h.get('start')} – {h.get('end')})",f"365-day archive ({h.get('start')} – {h.get('end')})")
+        add(f"**{area} — {label}:** "+("; ".join(parts) or tr("chưa có số liệu hợp lệ","no valid readings"))+".",feed)
         change=i["seven_day_change_c"]
         if change is not None and expected>=14:add(tr(f"Trung bình 7 ngày cuối {'cao' if change>0 else 'thấp'} hơn 7 ngày trước đó {abs(change):.1f} °C." if change else "Nhiệt độ trung bình của hai tuần cuối bằng nhau.",f"The last seven days averaged {abs(change):.1f} °C {'warmer' if change>0 else 'cooler'} than the previous seven." if change else "Average temperatures in the final two weeks were equal."))
     for key,forecast in e["forecast"].items():
@@ -306,6 +369,8 @@ def structured_answer(e):
     for feed in ("weather","air"):
         if feed in used and any((r.get(feed+"_valid_age_seconds") or 0)>7200 or (r.get(feed+"_valid_age_seconds") or 0)<-3600 for r in rows):
             add(tr(f"Mốc dữ liệu {'thời tiết' if feed=='weather' else 'chất lượng không khí'} lệch đáng kể so với thời điểm hiện tại.",f"The {feed} data time differs substantially from the current time."))
+    aside=_light_touch(e,used)
+    if aside and lines:add(aside)
     note=_source_note(e,used,vi)
     if note:add(note)
     e["answer_sources"]=used

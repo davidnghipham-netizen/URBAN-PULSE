@@ -2,7 +2,8 @@ import io
 import json
 import unittest
 from unittest.mock import Mock
-from backend.assistant import evidence,structured_answer,route,model_answer,ModelBudget,bounded_commentary,ai_share
+from backend.assistant import evidence,structured_answer,route,model_answer,ModelBudget,bounded_commentary,ai_share,_light_touch
+from backend.assistant_prompts import QUESTION_GROUPS
 from backend.city import CityService,relative_humidity,parse_iem,LiveCityMonitor
 from backend.storage import MemoryCache
 from backend.district_sources import DistrictSources
@@ -84,6 +85,48 @@ class AssistantTests(unittest.TestCase):
         answer=structured_answer(self.ev("Ngày mai độ ẩm ở Quận 3 thế nào?"))
         self.assertIn("chưa có chỉ số độ ẩm",answer)
         self.assertNotIn("1.0 mm",answer)
+    def test_all_clickable_samples_grounded_both_languages(self):
+        seen=set()
+        expected={"overview":"weather","heat":"weather","humidity":"weather","wind":"weather","cloud":"weather","rain_now":"weather",
+                  "tomorrow_rain":"recent","today_rain":"recent","tomorrow_heat":"recent","three_days":"recent","week":"recent",
+                  "air":"air","pm25":"air","aqi":"air","air_compare":"air","month_heat":"recent","month_rain":"recent","yesterday":"recent","annual":"annual",
+                  "hottest":"weather","coolest":"weather","humid":"weather","two":"weather","airport":"station","elevation":"terrain","solar":"nasa","flood":"terrain","sources":"weather"}
+        for category,_,_,group in QUESTION_GROUPS:
+            for key,vi,en in group:
+                self.assertNotIn(key,seen);seen.add(key)
+                for lang,question in (("vi",vi),("en",en)):
+                    with self.subTest(key=key,lang=lang):
+                        e=self.ev(question);answer=structured_answer(e)
+                        self.assertEqual(e["language"],lang)
+                        self.assertIn(expected[key],e["answer_sources"])
+                        self.assertTrue(answer)
+                        self.assertNotIn("[weather]",answer)
+        self.assertEqual(len(seen),28)
+    def test_humor_based_on_conditions_no_change_to_values(self):
+        e=self.ev("Nhiệt độ hiện tại")
+        reply=structured_answer(e)
+        self.assertIn("25.0 °C",reply)
+        self.assertIn("Nhiệt kế hôm nay",reply)
+        self.assertNotIn("Nhiệt kế hôm nay",structured_answer(self.ev("PM2.5 quận 1")))
+        e["districts"][0]["apparent_temperature"]=42
+        self.assertIsNone(_light_touch(e,["weather"]))
+        e["districts"][0]["apparent_temperature"]=25
+        e["sources"]["weather"]["status"]="stale"
+        self.assertIsNone(_light_touch(e,["weather"]))
+    def test_flood_heavy_rain_and_missing_data_keep_serious_tone(self):
+        e=self.ev("Ngày mai có mưa không?")
+        self.assertIsNotNone(_light_touch(e,["recent"]))
+        e["forecast"]["district-3"][0]["precipitation_sum"]=45
+        self.assertIsNone(_light_touch(e,["recent"]))
+        e["forecast"]["district-3"][0]["precipitation_sum"]=None
+        self.assertIsNone(_light_touch(e,["recent"]))
+        flood=self.ev("Địa hình và mưa liên quan thế nào đến ngập?")
+        self.assertIsNone(_light_touch(flood,["terrain"]))
+    def test_humor_tie_and_annual_period(self):
+        self.assertIn("Chưa cần trao cúp",structured_answer(self.ev("Quận nào nóng nhất hiện tại?")))
+        answer=structured_answer(self.ev("Lịch sử thời tiết 365 ngày"))
+        self.assertIn("2026-12-17",answer)
+        self.assertNotIn("30 ngày đã qua",answer)
     def test_model_mock_and_privacy(self):
         e=self.ev("Weather now")
         captured=[]

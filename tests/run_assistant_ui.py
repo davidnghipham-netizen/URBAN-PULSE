@@ -29,6 +29,13 @@ def main():
         assert any("Analysis based on current weather feeds" in c.value for c in app.caption)
         assert "Giới hạn" not in app.session_state["assistant_chat"][-1]["text"]
         assert set(app.session_state["assistant_chat"][-1]["sources"])=={"weather"}
+        app.radio(key="assistant_prompt_category").set_value("air").run();check(app)
+        app.radio(key="assistant_prompt_lang").set_value("English").run();check(app)
+        assert app.button(key="assistant_extra_pm25").label=="What are the current PM2.5 and PM10 levels?"
+        app.session_state["assistant_last"]=0
+        app.button(key="assistant_extra_pm25").click().run();check(app)
+        assert "PM2.5" in app.session_state["assistant_chat"][-1]["text"]
+        assert set(app.session_state["assistant_chat"][-1]["sources"])=={"air"}
         app.button(key="assistant_clear").click().run();check(app)
         assert app.session_state["assistant_chat"]==[]
         app.radio(key="navigation").set_value("Sources & provenance").run();check(app)
