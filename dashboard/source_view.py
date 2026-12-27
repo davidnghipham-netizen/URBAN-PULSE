@@ -7,7 +7,7 @@ from dashboard.city_view import city_service,extra_service
 
 def render_sources():
     st.title("Sources & provenance")
-    st.caption("Public APIs, versioned references and retrieval checks")
+    st.caption("Check where each figure comes from and when it was last retrieved.")
     st.markdown("Weather inputs come from the providers below. Python validates the inputs and derives the statistics, including relative humidity from airport temperature and dew point.")
     district=st.selectbox("MET Norway comparison district",list(AREAS),format_func=lambda k:AREAS[k][0],key="source_district")
     @st.fragment(run_every="60s")
@@ -20,11 +20,8 @@ def render_sources():
         st.caption("The page checks status every minute while open. The nine endpoints include multiple feeds from the same provider and airport station. Cache intervals govern retrieval, not how often the original data change.")
         for r in rows:
             key=r["key"];endpoint,kind,cadence,variables,limits=DETAILS[key]
-            with st.container(border=True):
-                x,y=st.columns([3,1])
-                x.markdown(f"**[{r['name']}]({r['url']})**")
-                if r["status"] in ("live","cache"):y.success(r["status"].title())
-                else:y.warning(r["status"].title())
+            with st.expander(f"{r['name']} · {r['status'].title()}"):
+                st.markdown(f"[Provider documentation]({r['url']})")
                 st.caption(f"{kind} · Check interval: {cadence}")
                 st.write(variables)
                 st.code(endpoint,language=None)

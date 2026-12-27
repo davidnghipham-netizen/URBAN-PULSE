@@ -4,7 +4,7 @@ import streamlit as st
 from backend.assistant import MAX_QUESTION, SOURCES, LINKS, evidence, structured_answer
 from backend.city import AREAS
 from backend.assistant_prompts import QUESTION_GROUPS, POPULAR
-from dashboard.city_view import city_service,extra_service,fmt,status_line
+from dashboard.city_view import city_service,extra_service
 
 def show_message(item):
     with st.chat_message(item["role"]):
@@ -19,33 +19,17 @@ def show_message(item):
 
 
 def render_assistant():
-    st.title("Urban Pulse · Weather assistant")
-    st.caption("Hỏi về môi trường đô thị TP.HCM · Ask about local weather in Vietnamese or English")
-    st.markdown('<div class="up-hero"><strong>Ask the city.</strong><span>Explore local conditions, historical patterns and the evidence behind each answer.</span></div>',unsafe_allow_html=True)
-    left,right=st.columns([2.4,1],gap="large")
+    st.title("Weather assistant")
     if "assistant_next_district" in st.session_state:st.session_state["assistant_district"]=st.session_state.pop("assistant_next_district")
     if "assistant_district" not in st.session_state:st.session_state["assistant_district"]=st.session_state.get("city_selected") or next(iter(AREAS))
     if st.session_state["assistant_district"] not in AREAS:st.session_state["assistant_district"]=next(iter(AREAS))
-    st.session_state["assistant_chat"]=st.session_state.get("assistant_chat",[])[-2:]
-    with right:
-        st.selectbox("Study district",list(AREAS),format_func=lambda k:AREAS[k][0],key="assistant_district")
-        st.caption("Analysis based on current weather feeds and historical data.")
-        st.caption("Select a district or name one in your question.")
-        if st.button("Clear answer",width="stretch",key="assistant_clear"):
-            st.session_state["assistant_chat"]=[];st.rerun()
-        st.subheader("Weather at a glance")
-        @st.fragment(run_every="60s")
-        def live_context():
-            snap=city_service().current()
-            row=next(r for r in snap["areas"] if r["area"]==st.session_state["assistant_district"])
-            st.metric("Temperature · model",fmt(row.get("temperature_2m")," °C"))
-            st.metric("Humidity · model",fmt(row.get("relative_humidity_2m")," %",0))
-            st.caption("Valid "+str(row.get("weather_time") or "—")+" ICT")
-            for source in ("weather","air","station","iem"):
-                st.caption(status_line(SOURCES[source],snap["sources"][source]))
-        live_context()
-    with left:
-        st.markdown("**Try a question · Hỏi thử**")
+    st.session_state.setdefault("assistant_chat",[])
+    if st.session_state.get("reply_district")!=st.session_state["assistant_district"]:
+        st.session_state["assistant_chat"]=[]
+    def clear_reply():
+        st.session_state["assistant_chat"]=[]
+    st.selectbox("Study district",list(AREAS),format_func=lambda k:AREAS[k][0],key="assistant_district",on_change=clear_reply)
+    with st.container():
         lang=st.radio("Question language",["Tiếng Việt","English"],horizontal=True,key="assistant_prompt_lang",label_visibility="collapsed")
         index=1 if lang=="Tiếng Việt" else 2
         questions={q[0]:q[index] for _,_,_,group in QUESTION_GROUPS for q in group}
@@ -60,26 +44,25 @@ def render_assistant():
             cols=st.columns(2)
             for i,q in enumerate(group):
                 if cols[i%2].button(q[index],key="assistant_extra_"+q[0],width="stretch"):prompt=q[index]
-        st.caption("Each new question replaces the previous answer.")
-        response=st.container()
-        question=st.chat_input("Ví dụ: Ngày mai Quận 3 có mưa không?",max_chars=MAX_QUESTION,key="assistant_input")
+        st.caption("Câu hỏi mới sẽ thay thế câu trả lời trước." if index==1 else "Each question replaces the previous answer.")
+        response=st.empty()
+        question=st.chat_input("Hỏi về thời tiết…" if index==1 else "Ask about the weather…",max_chars=MAX_QUESTION,key="assistant_input")
         question=(question or prompt or "").strip()
-        if question:
-            if len(question)>MAX_QUESTION:
-                with response:
-                    for item in st.session_state["assistant_chat"]:show_message(item)
-                st.warning("Question is too long.");return
-            last=st.session_state.get("assistant_last",0)
-            if time.monotonic()-last<2:
-                with response:
-                    for item in st.session_state["assistant_chat"]:show_message(item)
-                st.warning("Please wait two seconds between questions.");return
+        error=None
+        if len(question)>MAX_QUESTION:
+            error="Question is too long."
+        elif question and time.monotonic()-st.session_state.get("assistant_last",0)<2:
+            error="Đợi hai giây rồi hỏi tiếp nhé." if index==1 else "Please wait two seconds between questions."
+        if error:st.warning(error)
+        if question and not error:
             st.session_state["assistant_last"]=time.monotonic()
             st.session_state["assistant_chat"]=[]
             e=None;computed=None
-            with response:
+            response.empty()
+            slot=response.container()
+            with slot:
                 show_message({"role":"user","text":question})
-            with response, st.spinner("Retrieving and analysing public weather evidence…"):
+            with slot, st.spinner("Retrieving and analysing public weather evidence…"):
                 try:
                     e=evidence(city_service(),extra_service(),question,st.session_state["assistant_district"])
                     if len(e["districts"])==1:st.session_state["assistant_next_district"]=e["districts"][0]["area"]
@@ -89,8 +72,11 @@ def render_assistant():
                     reply="Chưa lấy được dữ liệu phù hợp lúc này. Bạn thử lại sau ít phút nhé. / Data is temporarily unavailable. Please try again shortly."
                     mode="Unavailable"
             item={"role":"assistant","text":reply,"mode":mode,"sources":{k:v for k,v in e["sources"].items() if k in e.get("answer_sources",[])} if e else {},"generated":e["generated_utc"] if e else "—","computed":computed}
+            st.session_state["reply_district"]=st.session_state.get("assistant_next_district",st.session_state["assistant_district"])
             st.session_state["assistant_chat"]=[{"role":"user","text":question},item]
             st.rerun()
         else:
-            with response:
+            with response.container():
                 for item in st.session_state["assistant_chat"]:show_message(item)
+            if st.session_state["assistant_chat"]:
+                st.button("Xóa câu trả lời" if index==1 else "Clear answer",key="assistant_clear",on_click=clear_reply)

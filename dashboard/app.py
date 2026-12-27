@@ -18,7 +18,10 @@ from backend.evidence import quality_report, evidence_bundle, LABELS
 
 ROOT=Path(__file__).resolve().parents[1]
 API=os.environ.get("URBAN_PULSE_API")
-PAGES=["City explorer","Weather assistant","Overview","Compare areas","Flood & adaptation","Data & methodology","Sources & provenance","About me"]
+research=os.environ.get("URBAN_PULSE_RESEARCH")=="1"
+PAGES=["City explorer","Weather assistant","Flood & adaptation","Sources & provenance","About me"]
+if research:
+    PAGES.extend(["Overview","Compare areas","Data & methodology"])
 from dashboard.style import COLOURS, TEXT as FG, MUTED, TEAL, AMBER, BLUE, CHART, CSS
 st.set_page_config(page_title="Urban Pulse",page_icon="🌆",layout="wide",initial_sidebar_state="auto")
 st.markdown(CSS,unsafe_allow_html=True)
@@ -229,21 +232,22 @@ def reset_scenario():
 st.sidebar.markdown('<div class="up-brand"><span>UP</span><strong>Urban Pulse</strong></div>',unsafe_allow_html=True)
 st.sidebar.caption("Ho Chi Minh City · Environmental analysis")
 if st.session_state.pop("assistant_pending",False):st.session_state["navigation"]="Weather assistant"
+if st.session_state.get("navigation",PAGES[0]) not in PAGES:
+    st.session_state["navigation"]=PAGES[0]
 page=st.sidebar.radio("Explore",PAGES,key="navigation",label_visibility="collapsed")
-st.sidebar.divider()
-if page in ("Overview","Flood & adaptation"):
+if research and page in ("Overview","Flood & adaptation"):
     location=st.sidebar.selectbox("Study context",list(SITES),key="selected_context")
 else:
     location="School"
 archive=False
 window_days=7
-load_rain=True
+load_rain=page!="Flood & adaptation"
 auto_refresh=False
-if page in ("Compare areas","Data & methodology","Flood & adaptation"):
+if research and page in ("Compare areas","Data & methodology","Flood & adaptation"):
     window_days=st.sidebar.selectbox("History window",HISTORY_WINDOWS,index=2,format_func=lambda n:f"{n} complete days",key="history_window")
 if page in ("Overview","Compare areas","Data & methodology"):
     archive=st.sidebar.radio("Data mode",["Latest model data","Archived reference"],key="dataset_mode")=="Archived reference"
-if page=="Flood & adaptation":
+if research and page=="Flood & adaptation":
     load_rain=st.sidebar.checkbox("Load rainfall context",value=False,key="rain_context")
 if page not in ("About me","City explorer","Weather assistant","Sources & provenance") and not archive and load_rain:
     auto_refresh=st.sidebar.toggle("Auto-refresh while open",value=False,key="auto_refresh")
@@ -252,7 +256,7 @@ if page not in ("About me","City explorer","Weather assistant","Sources & proven
         snapshot_data.clear()
     st.sidebar.caption("Original four-context dataset: optional display refresh every minute; source cache 15 min; manual cooldown 2 min. The City explorer uses a separate 5-minute cache for its primary feeds.")
 st.sidebar.divider()
-st.sidebar.caption(f"Phạm Đình Nghị · v{__version__}")
+st.sidebar.caption("A student project by Phạm Đình Nghị")
 st.sidebar.caption("Model estimates · not on-site measurements")
 
 # The city explorer has its own cache and independent feeds.
@@ -511,11 +515,9 @@ else:
 
         elif page=="Flood & adaptation":
             st.title("Flood & building adaptation")
-            st.caption("Explore the relationship between a raised street, the entrance of an existing house and an assumed exterior water surface.")
-            with st.expander("Rainfall context",expanded=False):
+            st.caption("What happens to a front door when the street gets raised? Change the example below to see how much room remains above the water and below the ceiling.")
+            if load_rain:
                 src=snap.get("weather",{})
-                if not load_rain:
-                    st.info("Enable Load rainfall context in the sidebar to retrieve modelled rainfall. The scenario calculator otherwise works entirely offline.")
                 st.caption(f"Weather · {source_text(src)} · {location} · {stamp(row.get('weather_model_time'))} ICT")
                 st.metric("Next 24 complete hourly intervals",fmt(row.get("next_24h_precipitation_mm")," mm",2))
                 rain=row.get("forecast",[])
@@ -565,44 +567,45 @@ else:
             table=pd.DataFrame(adaptation_options(road,floor,sill,depth,raise_floor,barrier,clearance))
             st.dataframe(table,hide_index=True,width="stretch")
             st.caption(f"Raising the floor by {raise_floor} cm reduces the hypothetical clear ceiling height from {clearance} to {scenario['remaining_clearance_cm']} cm. An entrance barrier is a separate geometric assumption, not a design recommendation.")
-            st.subheader("Sensitivity to assumed water depth")
-            chart(sensitivity_figure(road,floor,sill,raise_floor,barrier,clearance,depth),315,"Threshold margin (cm)","Assumed depth above road (cm)")
-            st.caption("The line at zero is the point where the assumed exterior water surface reaches the threshold.")
-            st.subheader("Entrance geometry trade-off")
-            st.caption("Explore how an assumed margin competes with retained ceiling height. The constraints are hypothetical inputs, not building-code requirements.")
-            a,b,c=st.columns(3)
-            target=a.number_input("Assumed target margin (cm)",0,100,0,step=5,key="frontier_margin")
-            min_clearance=b.number_input("Assumed minimum clearance (cm)",100,500,220,step=5,key="frontier_clearance")
-            max_barrier=c.number_input("Assumed barrier limit (cm)",0,150,100,step=5,key="frontier_barrier")
-            tradeoff=adaptation_frontier(road,floor,sill,depth,clearance,min_clearance,target,150,max_barrier)
-            fig=go.Figure()
-            fig.add_trace(go.Scatter(x=[r["floor_raise_cm"] for r in tradeoff],
-                y=[r["minimum_additional_barrier_cm"] for r in tradeoff],mode="lines",
-                line=dict(color=BLUE,width=3),name="Required additional barrier"))
-            matching=[r for r in tradeoff if r["both_geometric_constraints_met"]]
-            if matching:
-                fig.add_trace(go.Scatter(x=[r["floor_raise_cm"] for r in matching],
-                    y=[r["minimum_additional_barrier_cm"] for r in matching],mode="markers",
-                    marker=dict(color=TEAL,size=7),name="Meets selected geometric assumptions",
-                    customdata=[r["remaining_clearance_cm"] for r in matching],
-                    hovertemplate="Floor raise %{x} cm<br>Barrier %{y} cm<br>Retained clearance %{customdata} cm<extra></extra>"))
-            fig.add_hline(y=max_barrier,line_dash="dash",line_color=AMBER,annotation_text="Assumed barrier limit")
-            max_clearance_rise=clearance-min_clearance
-            if 0<=max_clearance_rise<=150:
-                fig.add_vline(x=max_clearance_rise,line_dash="dot",line_color=AMBER,annotation_text="Assumed clearance limit")
-            chart(fig,330,"Required additional barrier (cm)","Hypothetical floor raise (cm)",legend_bottom=True)
-            if not matching:
-                st.info("None of the sampled combinations meets both selected geometric assumptions. Change assumptions to explore the trade-off.")
-            else:
-                st.caption(f"{len(matching)} of {len(tradeoff)} sampled combinations meet the stated geometric assumptions. This does not establish structural, hydraulic or accessibility feasibility.")
-            if depth==0:
-                st.caption("No standing water is assumed; the target is relative to the raised-road datum.")
-            with st.expander("Trade-off calculation table"):
-                st.dataframe(pd.DataFrame(tradeoff),hide_index=True,width="stretch")
-                csv_button("Export geometry trade-off",[{**r,"road_raise_cm":road,"existing_floor_cm":floor,
-                    "sill_cm":sill,"assumed_water_depth_cm":depth,"original_clearance_cm":clearance,
-                    "assumed_target_margin_cm":target,"assumed_minimum_clearance_cm":min_clearance,
-                    "assumed_maximum_barrier_cm":max_barrier} for r in tradeoff],"urban_pulse_geometry_tradeoff.csv")
+            if research or st.checkbox("Explore depth and ceiling constraints",key="show_constraints"):
+                st.subheader("Sensitivity to assumed water depth")
+                chart(sensitivity_figure(road,floor,sill,raise_floor,barrier,clearance,depth),315,"Threshold margin (cm)","Assumed depth above road (cm)")
+                st.caption("The line at zero is the point where the assumed exterior water surface reaches the threshold.")
+                st.subheader("Entrance geometry trade-off")
+                st.caption("Explore how an assumed margin competes with retained ceiling height. The constraints are hypothetical inputs, not building-code requirements.")
+                a,b,c=st.columns(3)
+                target=a.number_input("Assumed target margin (cm)",0,100,0,step=5,key="frontier_margin")
+                min_clearance=b.number_input("Assumed minimum clearance (cm)",100,500,220,step=5,key="frontier_clearance")
+                max_barrier=c.number_input("Assumed barrier limit (cm)",0,150,100,step=5,key="frontier_barrier")
+                tradeoff=adaptation_frontier(road,floor,sill,depth,clearance,min_clearance,target,150,max_barrier)
+                fig=go.Figure()
+                fig.add_trace(go.Scatter(x=[r["floor_raise_cm"] for r in tradeoff],
+                    y=[r["minimum_additional_barrier_cm"] for r in tradeoff],mode="lines",
+                    line=dict(color=BLUE,width=3),name="Required additional barrier"))
+                matching=[r for r in tradeoff if r["both_geometric_constraints_met"]]
+                if matching:
+                    fig.add_trace(go.Scatter(x=[r["floor_raise_cm"] for r in matching],
+                        y=[r["minimum_additional_barrier_cm"] for r in matching],mode="markers",
+                        marker=dict(color=TEAL,size=7),name="Meets selected geometric assumptions",
+                        customdata=[r["remaining_clearance_cm"] for r in matching],
+                        hovertemplate="Floor raise %{x} cm<br>Barrier %{y} cm<br>Retained clearance %{customdata} cm<extra></extra>"))
+                fig.add_hline(y=max_barrier,line_dash="dash",line_color=AMBER,annotation_text="Assumed barrier limit")
+                max_clearance_rise=clearance-min_clearance
+                if 0<=max_clearance_rise<=150:
+                    fig.add_vline(x=max_clearance_rise,line_dash="dot",line_color=AMBER,annotation_text="Assumed clearance limit")
+                chart(fig,330,"Required additional barrier (cm)","Hypothetical floor raise (cm)",legend_bottom=True)
+                if not matching:
+                    st.info("None of the sampled combinations meets both selected geometric assumptions. Change assumptions to explore the trade-off.")
+                else:
+                    st.caption(f"{len(matching)} of {len(tradeoff)} sampled combinations meet the stated geometric assumptions. This does not establish structural, hydraulic or accessibility feasibility.")
+                if depth==0:
+                    st.caption("No standing water is assumed; the target is relative to the raised-road datum.")
+                with st.expander("Trade-off calculation table"):
+                    st.dataframe(pd.DataFrame(tradeoff),hide_index=True,width="stretch")
+                    csv_button("Export geometry trade-off",[{**r,"road_raise_cm":road,"existing_floor_cm":floor,
+                        "sill_cm":sill,"assumed_water_depth_cm":depth,"original_clearance_cm":clearance,
+                        "assumed_target_margin_cm":target,"assumed_minimum_clearance_cm":min_clearance,
+                        "assumed_maximum_barrier_cm":max_barrier} for r in tradeoff],"urban_pulse_geometry_tradeoff.csv")
             csv_button("Export scenario",[{
                 "road_raise_cm":road,"existing_floor_cm":floor,"sill_cm":sill,"assumed_depth_cm":depth,
                 "original_clearance_cm":clearance,"proposed_floor_raise_cm":raise_floor,"barrier_cm":barrier,
@@ -731,5 +734,3 @@ else:
 
     render_data_page()
 
-st.divider()
-st.caption(f"Urban Pulse · Phạm Đình Nghị · Student engineering project · v{__version__}")

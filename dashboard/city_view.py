@@ -35,10 +35,12 @@ def status_line(name,source):
 
 def set_area(key):
     if key in AREAS:
+        st.session_state.pop("district_view",None)
         st.session_state["city_selected"]=key
         st.query_params["area"]=key
 
 def open_assistant(key):
+    st.session_state["assistant_chat"]=[]
     st.session_state["assistant_district"]=key
     st.session_state["assistant_pending"]=True
 
@@ -66,7 +68,7 @@ def map_rows(snapshot,metric):
         rows.append({"area":r["area"],"name":r["name"],"label":label,"lat":r["lat"],"lon":r["lon"],
                      "polygon":feature["geometry"]["coordinates"],"color":color,
                      "temp":fmt(r.get("temperature_2m")," °C"),"feels":fmt(r.get("apparent_temperature")," °C"),
-                     "pm":fmt(r.get("pm2_5")," µg/m³"),"metric":fmt(r.get(field),unit),
+                     "humidity":fmt(r.get("relative_humidity_2m")," %",0),"pm":fmt(r.get("pm2_5")," µg/m³"),"metric":fmt(r.get(field),unit),
                      "time":r.get("weather_time") or "Unavailable","air_time":r.get("air_time") or "Unavailable",
                      "area_km2":props["area_km2"]})
     return rows
@@ -93,14 +95,9 @@ def basemap_layers():
     return layers
 
 def render_city_map(snapshot):
-    st.title("Ho Chi Minh City · District explorer")
-    st.caption("Central Ho Chi Minh City · 10 historical district research zones · 2020 boundaries")
-    st.markdown('<div class="up-hero"><strong>Saigon, in focus.</strong><span>Select a district to explore modelled weather, historical patterns and local engineering questions.</span></div>',unsafe_allow_html=True)
+    st.title("District explorer")
+    st.caption("Ho Chi Minh City · Select a district on the map or in the list. The ten areas follow 2020 boundaries.")
     weather=snapshot["sources"]["weather"];air=snapshot["sources"]["air"]
-    grids={k:{tuple(r[k+"_grid"]) for r in snapshot["areas"] if r[k+"_grid"]} for k in ("weather","air")}
-    a,b=st.columns(2)
-    for col,name,src in ((a,"Open-Meteo weather",weather),(b,"CAMS air quality",air)):
-        with col:source_caption(name,src)
     metrics={"Air temperature":("temperature_2m"," °C",23,36),
              "Apparent temperature":("apparent_temperature"," °C",23,42),
              "PM2.5":("pm2_5"," µg/m³",0,60),
@@ -109,48 +106,31 @@ def render_city_map(snapshot):
     with map_col:
         selected=st.radio("Map layer",list(metrics),horizontal=True,key="city_metric")
         metric=metrics[selected];rows=map_rows(snapshot,metric)
-        a,b,c=st.columns(3)
-        wide=a.toggle("Wider view",key="city_wide",help="Use on small screens.")
-        online=b.toggle("Online streets",key="city_online",help="Optional CARTO tiles require a browser network connection.")
-        landmarks=c.toggle("Landmarks",key="city_landmarks",help="Context labels only; select the district polygon.")
-
         polygons=pdk.Layer("PolygonLayer",rows,id="districts",get_polygon="polygon",get_fill_color="color",
                            get_line_color=[138,188,196,235],line_width_min_pixels=1.5,stroked=True,filled=True,
                            pickable=True,auto_highlight=True,highlight_color=[110,225,212,90])
         labels=pdk.Layer("TextLayer",rows,id="labels",get_position="[lon, lat]",get_text="label",get_size=12,
                          get_color=[246,250,252],character_set="'auto'",get_text_anchor="'middle'",
                          get_alignment_baseline="'center'",pickable=False,background=True,get_background_color=[24,38,50,230])
-        context=[]
-        if landmarks:
-            points=[{"label":name,"lat":lat,"lon":lon} for name,lat,lon in (
-                ("Bến Thành",10.7725,106.6980),("Nguyễn Huệ",10.7744,106.7030),
-                ("Hồ Con Rùa",10.7826,106.6959),("Bến Nhà Rồng",10.7686,106.7069),
-                ("Chợ Lớn",10.7540,106.6635),("Phan Xích Long",10.7972,106.6861),
-                ("Landmark 81",10.7949,106.7218),("Dinh Độc Lập",10.7772,106.6954))]
-            context=[pdk.Layer("ScatterplotLayer",points,id="landmark-dots",get_position="[lon,lat]",get_radius=55,
-                               radius_min_pixels=3,get_fill_color=[255,195,130,230],pickable=False),
-                     pdk.Layer("TextLayer",points,id="landmark-labels",get_position="[lon,lat]",get_text="label",
-                               get_size=10,get_color=[255,195,130],get_pixel_offset=[0,12],character_set="'auto'",pickable=False)]
-        deck=pdk.Deck(layers=([] if online else basemap_layers())+[polygons,labels]+context,
-                      initial_view_state=pdk.ViewState(latitude=10.786,longitude=106.686,zoom=10.5 if wide else 11.5,pitch=0),
-                      map_provider="carto" if online else None,map_style=pdk.map_styles.DARK if online else None,tooltip={"text":"{name}\n{area_km2} km² (approx.)\nAir: {temp} · feels: {feels}\nPM2.5: {pm}\nWeather: {time} ICT\nClick to open district profile",
+        deck=pdk.Deck(layers=basemap_layers()+[polygons,labels],
+                      initial_view_state=pdk.ViewState(latitude=10.786,longitude=106.686,zoom=11.2,pitch=0),
+                      map_provider=None,map_style=None,tooltip={"text":"{name}\n{area_km2} km² (approx.)\nAir: {temp} · feels: {feels}\nHumidity: {humidity}\nWeather: {time} ICT\nPM2.5: {pm} · {air_time} ICT\nClick to open district profile",
                       "style":{"backgroundColor":"#152b3b","color":"#f4f7fa","fontSize":"13px"}})
-        st.pydeck_chart(deck,height=510,key="city_map",on_select=map_selected,selection_mode="single-object",
+        st.pydeck_chart(deck,height=460,key="city_map",on_select=map_selected,selection_mode="single-object",
                        alt="Map of ten historical districts in central HCMC. Select one polygon or use the list.")
         st.caption(f"Layer scale: teal ≤ {metric[2]}{metric[1]} · orange ≥ {metric[3]}{metric[1]} · grey missing. Model estimate at representative coordinate, not a district average.")
-        st.caption("Offline streets cover the original central extract; online CARTO street tiles offer wider coverage when available. © OpenStreetMap contributors (ODbL) · © CARTO (online) · 2020 boundaries: geoBoundaries, OCHA ROAP and Government of Viet Nam (CC BY 3.0 IGO). Not current administrative boundaries.")
-        st.markdown("[Map attribution](https://www.openstreetmap.org/copyright) · [Boundary dataset](https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM2/)")
+        st.markdown("[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [2020 boundaries](https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM2/) · geoBoundaries, OCHA ROAP and Government of Viet Nam (CC BY 3.0 IGO)")
     with side:
         st.subheader("District profiles")
         for r in rows:
             st.button(f"{r['label']}  ·  {r['metric']}",key="city_area_"+r["area"],width="stretch",on_click=set_area,args=(r["area"],))
-        st.caption("Hover for a preview. Click a district or use this list.")
-    a,b,c=st.columns(3)
-    a.metric("Districts in study",str(len(AREAS)))
-    b.metric("Weather model grids",str(len(grids["weather"])) if grids["weather"] else "—")
-    c.metric("Air-quality model grids",str(len(grids["air"])) if grids["air"] else "—")
-    st.info("Current data represent one interior model sampling point per historical district. Shared model grids are expected; the colour layer is not a measured district-wide average.")
-    station_context(snapshot)
+    for name,src in (("Open-Meteo weather",weather),("CAMS air quality",air)):
+        source_caption(name,src)
+    if st.checkbox("Show observations from Tân Sơn Nhất airport",key="show_airport"):
+        station_context(snapshot)
+    download_snapshot(snapshot)
+
+def download_snapshot(snapshot):
     export=pd.DataFrame(snapshot["areas"])
     for name in ("weather","air"):
         export[name+"_retrieved_utc"]=snapshot["sources"][name]["fetched_at_utc"]
@@ -177,7 +157,7 @@ def station_context(snapshot):
     st.caption(status_line("Iowa Environmental Mesonet · VVTS observation archive",snapshot["sources"].get("iem",{})))
     st.caption(f"Last 24 h: {len(history)} NOAA reports · {len(mirror)} IEM reports. Both report the same station, not two independent sensors. Humidity is derived from temperature and dew point.")
     if history or mirror:
-        with st.expander("24-hour airport observation history"):
+        if st.checkbox("Show the last 24 hours",key="airport_chart"):
             fig=go.Figure()
             for name,rows,color in (("NOAA",history,TEAL),("IEM archive",mirror,AMBER)):
                 rows=list(reversed(rows))
@@ -342,25 +322,10 @@ def render_climate(extra,key):
     else:st.info("No validated elevation samples available.")
     st.warning("Elevation differences and rainfall are not flood-depth predictions. Drainage, ground survey, water level and structural checks are still required.")
 
-def render_evidence(key,row,snapshot,extra,hist):
-    st.subheader("Source coverage & provenance")
-    sources=[("Open-Meteo weather",snapshot["sources"]["weather"]),("CAMS air",snapshot["sources"]["air"]),
-             ("NOAA VVTS",snapshot["sources"]["station"]),("Open-Meteo history",hist["source"]),
-             ("MET Norway",extra["met"]),("NASA POWER",extra["nasa"]),("SRTM 90 m",extra["terrain"])]
-    st.dataframe(pd.DataFrame([{"Feed":name,"Status":src["status"],"Retrieved UTC":src.get("fetched_at_utc")} for name,src in sources]),hide_index=True,width="stretch")
-    st.write(f"Requested anchor: {row['lat']:.4f}° N, {row['lon']:.4f}° E · Weather grid {row['weather_grid'] or 'Unavailable'} · CAMS grid {row['air_grid'] or 'Unavailable'}.")
-    st.markdown("- Historical polygon (2020) is a research zone; the district administrative level ceased in July 2025.\n- Source timestamps and units are retained. Forecast, reanalysis, observations and elevation are separate.\n- Shared model cells, incomplete dates and terrain samples cannot establish microclimate or flood safety.")
-    for label,src in (("MET forecast",extra["met"]),("NASA regional climate",extra["nasa"]),("Terrain samples",extra["terrain"])):
-        if src["data"]:
-            export=pd.DataFrame(src["data"]["rows"]);export["retrieved_utc"]=src["fetched_at_utc"];export["source_status"]=src["status"]
-            st.download_button("Download "+label+" (CSV)",export.to_csv(index=False).encode("utf-8-sig"),f"urban_pulse_{key}_{label.lower().replace(' ','_')}.csv","text/csv",width="stretch")
-    st.markdown("[Open-Meteo](https://open-meteo.com/en/docs) · [CAMS](https://open-meteo.com/en/docs/air-quality-api) · [NOAA](https://aviationweather.gov/data/api/) · [MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) · [NASA POWER](https://power.larc.nasa.gov/docs/services/api/temporal/daily/) · [SRTM](https://www.opentopodata.org/datasets/srtm/)")
-
 def render_area(snapshot,key):
     area=AREAS[key];props=GEOGRAPHY[key]["properties"]
     st.button("← Back to district map",key="city_back",on_click=clear_area)
     st.title(area[0])
-    st.button("Ask weather assistant about this district",key="city_assistant",on_click=open_assistant,args=(key,),type="primary")
     st.caption(f"Historical district · {props['area_km2']:.1f} km² approximate polygon area · {area[4]}")
     row=next(r for r in snapshot["areas"] if r["area"]==key)
     source_caption("Open-Meteo weather",snapshot["sources"]["weather"])
@@ -374,14 +339,14 @@ def render_area(snapshot,key):
     for source in ("weather","air"):
         age=row.get(source+"_valid_age_seconds")
         if age is not None and (age>7200 or age < -3600):st.warning(f"{source.title()} model validity differs substantially from current time. Treat these values as time-stamped estimates.")
-    st.write("**District context.** "+area[5])
-    st.markdown(f"[Local background reference]({area[6]})")
-    st.write("**Engineering research question.** "+area[7])
-    with st.spinner("Checking complementary public datasets…"):
-        extra=extra_service().profile(key)
-    now,history,climate,evidence=st.tabs(["Current conditions","History & outlook","Climate & terrain","Data & evidence"])
-    with now:
-        st.subheader("Current model estimates")
+    st.button("Ask about "+area[0],key="city_assistant",on_click=open_assistant,args=(key,))
+    with st.expander("About this district"):
+        st.write(area[5])
+        st.markdown(f"[Local background reference]({area[6]})")
+        st.write("**My research question**")
+        st.write(area[7])
+    view=st.radio("District details",["Current conditions","History & outlook","Climate & terrain"],horizontal=True,key="district_view")
+    if view=="Current conditions":
         st.write("**Modelled weather:** "+weather_label(row.get("weather_code"))+".")
         a,b,c,d=st.columns(4)
         a.metric("Wind",fmt(row["wind_speed_10m"]," km/h"))
@@ -399,14 +364,19 @@ def render_area(snapshot,key):
             gap=row["heat_gap"]
             comparison=f"{abs(gap):.1f} °C {'higher' if gap>0 else 'lower'} than the air temperature" if gap else "equal to air temperature at displayed precision"
             st.write("The modelled apparent temperature is "+comparison+". This does not measure indoor comfort.")
-        st.subheader("Independent forecast comparison")
-        render_weather_crosscheck(row,snapshot,extra)
-    with history:
-        hist=render_history(key)
-    with climate:
+        if st.checkbox("Compare with MET Norway",key="compare_met"):
+            render_weather_crosscheck(row,snapshot,{"met":extra_service().source("met:"+key)})
+    elif view=="History & outlook":
+        render_history(key)
+    else:
+        with st.spinner("Loading climate and terrain data…"):
+            service=extra_service()
+            terrain=service.source("terrain")
+            if terrain["data"]:
+                samples=[r for r in terrain["data"]["rows"] if r["district"]==key]
+                terrain={**terrain,"data":{"rows":samples}}
+            extra={"terrain":terrain,"nasa":service.source("nasa")}
         render_climate(extra,key)
-    with evidence:
-        render_evidence(key,row,snapshot,extra,hist)
 
 def render_city():
     if "city_selected" not in st.session_state:
@@ -423,6 +393,5 @@ def render_city():
         key=st.session_state.get("city_selected")
         if key in AREAS:render_area(snapshot,key)
         else:render_city_map(snapshot)
-        st.caption("Dashboard checks cache every 60 s; weather, air and NOAA feeds fetched at most every 5 min per app process; IEM every 15 min. Background polling continues while the app process runs (unless disabled). Provider observation and model timestamps may update less often. Hosting sleep pauses collection.")
-        st.markdown("[Weather](https://open-meteo.com/en/docs) · [CAMS air quality](https://open-meteo.com/en/docs/air-quality-api) · [Historical weather](https://open-meteo.com/en/docs/historical-weather-api) · [METAR](https://aviationweather.gov/data/api/)")
+        st.caption("Weather and air data are checked every five minutes while the app runs. Providers may update less often.")
     refresh()

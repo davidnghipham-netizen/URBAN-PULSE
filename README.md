@@ -13,12 +13,11 @@ This public edition is hosted independently from the original `main` branch. Its
 |---|---|
 | District explorer | Ten historical district polygons, one-click profiles, five-minute primary data checks, 30/365-day history, MET Norway forecast comparisons, NASA POWER solar history and SRTM terrain samples |
 | Weather assistant | Vietnamese/English interactive questions, evidence routing, source timestamps, rule-based analysis without a generative model or API key |
-| Overview | 13 environmental variables, derived heat gap, forecast, descriptive threshold-hour counts |
-| Compare areas | Four study contexts; 7, 14 or 30 complete days; matched-hour summaries, daily trends, clock-hour profiles, Pearson association and CSV |
 | Flood & building adaptation | Road/floor/sill elevations, assumed exterior water level, before/after entrance margins, ceiling clearance and a hypothetical constraint trade-off |
-| Data & methodology | Per-context variable coverage, matched keys, returned grid groups, downloadable evidence ZIP with SHA-256 manifest, offline reference and read-only legacy audit |
 | Sources & provenance | Live retrieval status, source API URLs, provider limits, publication dates and downloadable audit |
 | About me | Phạm Đình Nghị's story, Green City experience, engineering questions and inspiration for flood adaptation |
+
+For the original four-site analysis, set `URBAN_PULSE_RESEARCH=1` before starting Streamlit locally. This adds Overview, Compare areas, Data & methodology and optional rainfall context. The public site uses the five pages above.
 
 For the student’s research direction, development history and assistance disclosure, see [Project origins](docs/PROJECT_ORIGINS.md).
 
@@ -98,7 +97,7 @@ A frozen 30-day reference CSV covers 22 November–21 December 2026 (ICT), retri
 
 ## Portfolio Edition reproducibility
 
-Under **Data & methodology**, choose the latest model data or the frozen reference, then download the research evidence ZIP. It contains normalized current/history CSVs, exact coverage counts including matched hours, returned model-coordinate groups, quality JSON, and a manifest with SHA-256 and byte counts. Verification detects changes to the included files, not provider authenticity. Neither the raw cache nor the private legacy database is included.
+In local research mode, under **Data & methodology**, choose the latest model data or the frozen reference, then download the research evidence ZIP. It contains normalized current/history CSVs, exact coverage counts including matched hours, returned model-coordinate groups, quality JSON, and a manifest with SHA-256 and byte counts. Verification detects changes to the included files, not provider authenticity. Neither the raw cache nor the private legacy database is included.
 
 The frozen reference retains its original public CSV bytes; SHA-256 is checked before the archived data are loaded. The interface exposes when all four requested points return the same model-coordinate pair rather than implying street-level measurements. Overview also supports the offline reference.
 

@@ -26,9 +26,11 @@ def main():
         assert "25.0 °C" in app.session_state["assistant_chat"][-1]["text"]
         assert "rule-based" in app.session_state["assistant_chat"][-1]["mode"]
         assert not model_call.called
-        assert any("Analysis based on current weather feeds" in c.value for c in app.caption)
+        assert len(app.get("chat_message"))==2
         assert "Giới hạn" not in app.session_state["assistant_chat"][-1]["text"]
         assert set(app.session_state["assistant_chat"][-1]["sources"])=={"weather"}
+        app.selectbox(key="assistant_district").set_value("district-3").run();check(app)
+        assert not app.get("chat_message") and not app.session_state["assistant_chat"]
         app.radio(key="assistant_prompt_category").set_value("air").run();check(app)
         app.radio(key="assistant_prompt_lang").set_value("English").run();check(app)
         assert app.button(key="assistant_extra_pm25").label=="What are the current PM2.5 and PM10 levels?"
