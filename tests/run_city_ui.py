@@ -22,7 +22,7 @@ def main():
         check(app)
         assert len(app.sidebar.radio(key="navigation").options)==5
         assert "District explorer" in app.title[0].value
-        assert len(app.get("deck_gl_json_chart"))==1
+        assert len(app.get("bidi_component"))==1
         app.radio(key="city_metric").set_value("PM2.5").run();check(app)
         app.checkbox(key="show_airport").set_value(True).run();check(app)
         app.checkbox(key="show_airport").set_value(False).run();check(app)

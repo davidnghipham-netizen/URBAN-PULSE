@@ -8,7 +8,6 @@ from datetime import datetime,timezone,timedelta
 from collections import defaultdict
 import pandas as pd
 import plotly.graph_objects as go
-import pydeck as pdk
 import streamlit as st
 from backend.city import AREAS, CityService, LiveCityMonitor, summarize_days, weather_indicators, monthly_weather, weather_label
 from dashboard.style import CHART, TEXT, TEAL, AMBER, BLUE
@@ -48,11 +47,6 @@ def clear_area():
     st.session_state["city_selected"]=None
     if "area" in st.query_params: del st.query_params["area"]
 
-def map_selected():
-    event=st.session_state.get("city_map",{})
-    points=event.get("selection",{}).get("objects",{}).get("districts",[])
-    if points: set_area(points[0].get("area"))
-
 def marker_color(value,low,high):
     if value is None:return [125,139,153,210]
     fraction=max(0,min(1,(value-low)/(high-low)))
@@ -79,20 +73,72 @@ def local_basemap():
     data=json.loads(gzip.decompress(base64.b64decode(path.read_text("ascii"))))
     return data
 
-def basemap_layers():
-    data=local_basemap()
-    layers=[]
-    for kind,color in (("park",[44,85,67,185]),("water",[41,91,125,230])):
-        features=[f for f in data["features"] if f["kind"]==kind]
-        layers.append(pdk.Layer("PolygonLayer",features,id="base-"+kind,get_polygon="path",
-                                get_fill_color=color,stroked=False,pickable=False))
-    for kind,color,width in (("river",[40,88,128,220],100),("canal",[40,88,128,210],24),
-                             ("secondary",[65,81,93,200],10),("arterial",[110,126,136,230],16)):
-        features=[f for f in data["features"] if f["kind"]==kind]
-        layers.append(pdk.Layer("PathLayer",features,id="base-"+kind,get_path="path",
-                                get_color=color,get_width=width,width_min_pixels=1,
-                                cap_rounded=True,joint_rounded=True,pickable=False))
-    return layers
+# Fixed local projection for the small central HCMC study area.
+def project(lon,lat):
+    return round((lon-106.616)*4400,1),round((10.844-lat)*4480,1)
+
+def path_data(points):
+    return "M"+" ".join(f"{x},{y}" for x,y in (project(*p) for p in points))
+
+@st.cache_data(show_spinner=False)
+def street_paths():
+    groups=defaultdict(list)
+    for feature in local_basemap()["features"]:
+        groups[feature["kind"]].append(path_data(feature["path"]))
+    return {key:"".join(paths) for key,paths in groups.items()}
+
+district_map=st.components.v2.component("urban_district_map",
+    html='<div class="map"></div><div class="preview" aria-live="polite"></div>',
+    css="""
+    .map {background:#122039;border-radius:12px;overflow:hidden}
+    svg {display:block;width:100%;max-height:475px}
+    .district {cursor:pointer;fill-opacity:.55;stroke:#bad7e3;stroke-width:1.4}
+    .district:hover,.district:focus {fill-opacity:.95;stroke:#fff;stroke-width:3;outline:none}
+    text {font:600 16px sans-serif;fill:white;paint-order:stroke;stroke:#122039;stroke-width:5;stroke-linejoin:round;pointer-events:none}
+    .preview {font:14px/1.45 sans-serif;color:#d7e9fa;min-height:3em;padding-top:8px}
+    """,
+    js="""
+    export default function({parentElement:root,data,setTriggerValue}) {
+      const host=root.querySelector('.map'), info=root.querySelector('.preview');
+      const make=(tag,attrs,parent)=>{
+        const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+        for(const [key,val] of Object.entries(attrs)) el.setAttribute(key,val);
+        parent.appendChild(el);
+        return el;
+      };
+      host.replaceChildren();
+      const svg=make('svg',{viewBox:'0 0 620 535',role:'group','aria-label':'Ho Chi Minh City districts'},host);
+      for(const [kind,d] of Object.entries(data.streets)){
+        const fill={water:'#285579',park:'#235445'}[kind]||'none';
+        const stroke={river:'#34719b',canal:'#34719b',arterial:'#52627a',secondary:'#334461'}[kind]||'none';
+        make('path',{d,fill,stroke,'stroke-width':kind==='river'?5:1},svg);
+      }
+      const reset=()=>info.textContent='Hover for weather details. Select a district to open its profile.';
+      reset();
+      for(const r of data.areas){
+        const el=make('path',{d:r.d,fill:r.fill,tabindex:0,role:'button','aria-label':r.label+' '+r.metric,class:'district'},svg);
+        el.onmouseenter=el.onfocus=()=>info.textContent=r.preview;
+        el.onmouseleave=el.onblur=reset;
+        el.onclick=()=>setTriggerValue('district',r.area);
+        el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el.onclick();}};
+      }
+      for(const r of data.areas){
+        make('text',{x:r.x,y:r.y,'text-anchor':'middle'},svg).textContent=r.label;
+      }
+    }
+    """)
+
+def draw_map(rows):
+    areas=[]
+    for r in rows:
+        x,y=project(r["lon"],r["lat"])
+        areas.append(dict(area=r["area"],x=x,y=y,label=r["label"],metric=r["metric"],
+            d=path_data(r["polygon"][0])+"Z",fill="rgb(%d,%d,%d)"%tuple(r["color"][:3]),
+            preview=f"{r['label']} · {r['temp']} · feels like {r['feels']} · humidity {r['humidity']} ({r['time']} ICT) · PM2.5 {r['pm']} ({r['air_time']} ICT)"))
+    event=district_map(data={"areas":areas,"streets":street_paths()},key="city_map",on_district_change=lambda:None)
+    if isinstance(event.district,str) and event.district in AREAS:
+        set_area(event.district)
+        st.rerun()
 
 def render_city_map(snapshot):
     st.title("District explorer")
@@ -106,18 +152,7 @@ def render_city_map(snapshot):
     with map_col:
         selected=st.radio("Map layer",list(metrics),horizontal=True,key="city_metric")
         metric=metrics[selected];rows=map_rows(snapshot,metric)
-        polygons=pdk.Layer("PolygonLayer",rows,id="districts",get_polygon="polygon",get_fill_color="color",
-                           get_line_color=[138,188,196,235],line_width_min_pixels=1.5,stroked=True,filled=True,
-                           pickable=True,auto_highlight=True,highlight_color=[110,225,212,90])
-        labels=pdk.Layer("TextLayer",rows,id="labels",get_position="[lon, lat]",get_text="label",get_size=12,
-                         get_color=[246,250,252],character_set="'auto'",get_text_anchor="'middle'",
-                         get_alignment_baseline="'center'",pickable=False,background=True,get_background_color=[24,38,50,230])
-        deck=pdk.Deck(layers=basemap_layers()+[polygons,labels],
-                      initial_view_state=pdk.ViewState(latitude=10.786,longitude=106.686,zoom=11.2,pitch=0),
-                      map_provider=None,map_style=None,tooltip={"text":"{name}\n{area_km2} km² (approx.)\nAir: {temp} · feels: {feels}\nHumidity: {humidity}\nWeather: {time} ICT\nPM2.5: {pm} · {air_time} ICT\nClick to open district profile",
-                      "style":{"backgroundColor":"#152b3b","color":"#f4f7fa","fontSize":"13px"}})
-        st.pydeck_chart(deck,height=460,key="city_map",on_select=map_selected,selection_mode="single-object",
-                       alt="Map of ten historical districts in central HCMC. Select one polygon or use the list.")
+        draw_map(rows)
         st.caption(f"Layer scale: teal ≤ {metric[2]}{metric[1]} · orange ≥ {metric[3]}{metric[1]} · grey missing. Model estimate at representative coordinate, not a district average.")
         st.markdown("[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [2020 boundaries](https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM2/) · geoBoundaries, OCHA ROAP and Government of Viet Nam (CC BY 3.0 IGO)")
     with side:
