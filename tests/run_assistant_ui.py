@@ -34,9 +34,20 @@ def main():
         assert app.button(key="assistant_extra_pm25").label=="What are the current PM2.5 and PM10 levels?"
         app.session_state["assistant_last"]=0
         app.button(key="assistant_extra_pm25").click().run();check(app)
+        assert len(app.session_state["assistant_chat"])==2
+        assert app.session_state["assistant_chat"][0]["text"]=="What are the current PM2.5 and PM10 levels?"
+        assert len(app.get("chat_message"))==2
+        assert not any("Nhiệt độ quận 1" in t.value for t in app.text)
         assert "PM2.5" in app.session_state["assistant_chat"][-1]["text"]
         assert set(app.session_state["assistant_chat"][-1]["sources"])=={"air"}
+        app.session_state["assistant_last"]=0
+        app.chat_input(key="assistant_input").set_value("Nhiệt độ quận 3").run();check(app)
+        assert len(app.get("chat_message"))==2
+        assert len(app.session_state["assistant_chat"])==2
+        assert app.session_state["assistant_chat"][0]["text"]=="Nhiệt độ quận 3"
+        assert not any("What are the current PM2.5" in t.value for t in app.text)
         app.button(key="assistant_clear").click().run();check(app)
+        assert len(app.get("chat_message"))==0
         assert app.session_state["assistant_chat"]==[]
         app.radio(key="navigation").set_value("Sources & provenance").run();check(app)
         assert app.title[0].value=="Sources & provenance"

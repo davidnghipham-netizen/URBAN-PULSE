@@ -85,6 +85,7 @@ class AssistantTests(unittest.TestCase):
         answer=structured_answer(self.ev("Ngày mai độ ẩm ở Quận 3 thế nào?"))
         self.assertIn("chưa có chỉ số độ ẩm",answer)
         self.assertNotIn("1.0 mm",answer)
+        self.assertIsNone(_light_touch(self.ev("Ngày mai độ ẩm ở Quận 3 thế nào?"),["recent"]))
     def test_all_clickable_samples_grounded_both_languages(self):
         seen=set()
         expected={"overview":"weather","heat":"weather","humidity":"weather","wind":"weather","cloud":"weather","rain_now":"weather",
@@ -122,8 +123,18 @@ class AssistantTests(unittest.TestCase):
         self.assertIsNone(_light_touch(e,["recent"]))
         flood=self.ev("Địa hình và mưa liên quan thế nào đến ngập?")
         self.assertIsNone(_light_touch(flood,["terrain"]))
+    def test_distinct_rain_punchlines_and_english(self):
+        e=self.ev("Ngày mai có mưa không?")
+        day=e["forecast"]["district-3"][0]
+        day["precipitation_sum"]=0
+        self.assertIn("chưa duyệt",_light_touch(e,["recent"]))
+        self.assertIn("0.0 mm",structured_answer(e))
+        day["precipitation_sum"]=1
+        self.assertIn("ca làm",_light_touch(e,["recent"]))
+        e["language"]="en"
+        self.assertIn("on the schedule",_light_touch(e,["recent"]))
     def test_humor_tie_and_annual_period(self):
-        self.assertIn("Chưa cần trao cúp",structured_answer(self.ev("Quận nào nóng nhất hiện tại?")))
+        self.assertIn("Ban tổ chức chuẩn bị cúp",structured_answer(self.ev("Quận nào nóng nhất hiện tại?")))
         answer=structured_answer(self.ev("Lịch sử thời tiết 365 ngày"))
         self.assertIn("2026-12-17",answer)
         self.assertNotIn("30 ngày đã qua",answer)

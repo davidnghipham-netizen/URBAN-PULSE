@@ -167,7 +167,7 @@ def _source_note(e,used,vi):
 
 
 def _light_touch(e,used):
-    """One optional, clearly figurative line based on observed answer context.
+    """One original observational punchline, only when the evidence supports it.
 
     Never make a joke about flood risk, severe conditions, failed or stale feeds,
     health-relevant air-quality questions, or missing observations.
@@ -186,41 +186,44 @@ def _light_touch(e,used):
     if any((r.get(feed+"_valid_age_seconds") or 0)>7200 or (r.get(feed+"_valid_age_seconds") or 0)<-3600 for r in rows for feed in ("weather","air") if feed in used):
         return None
     if "forecast" in intents:
+        if any(t in topics for t in ("humidity","wind","cloud","air")):return None
         forecasts=[day for series in e["forecast"].values() for day in series]
         rain=[r.get("precipitation_sum") for r in forecasts]
         highs=[r.get("temperature_2m_max") for r in forecasts]
         if not forecasts or any(v is None or v>=10 for v in rain) or any(v is None or v>=35 for v in highs):
             return None
         if "rain" in topics:
-            return tr("Chiếc áo mưa có thể tạm nghỉ vai chính trong dự báo này.", "The umbrella may get a supporting role rather than the lead.") if max(rain)==0 else tr("Áo mưa xin một suất trong cốp xe, phòng khi trời đổi ý.", "Your raincoat has put in a request for a spot in the bag.")
-        return tr("Lịch của bầu trời đã lên — phần còn lại tùy bạn sắp xếp.", "The sky has pencilled in its schedule; the rest is up to you.")
+            return tr("Áo mưa: ‘Cho tôi nghỉ một hôm được không?’ Cốp xe: ‘Đơn từ cứ để đó, chưa duyệt!’", "Raincoat: ‘Can I take the day off?’ Scooter storage: ‘Leave the form here. Approval pending.’") if max(rain)==0 else tr("Cốp xe: ‘Hết chỗ rồi!’ Áo mưa: ‘Nhích qua, tôi có ca làm!’", "Scooter storage: ‘We’re full!’ Raincoat: ‘Move over. I’m on the schedule!’")
+        return tr("Trời lên lịch rồi. Người đi làm chỉ muốn biết: sao không gửi lịch qua email?", "The sky has a schedule. Commuters have one question: why wasn’t this emailed to us?")
     if "compare" in intents:
         field="relative_humidity_2m" if "humidity" in topics and "temperature" not in topics else "temperature_2m"
         valid=[r for r in rows if r.get(field) is not None and r.get("weather_time")]
-        if len(valid)<2 or len({r["weather_time"] for r in valid})!=1:return None
+        if len(valid)<2 or len(valid)!=len(rows) or len({r["weather_time"] for r in valid})!=1:return None
         values=[r[field] for r in valid]
-        return tr("Chưa cần trao cúp: các khu vực đang hòa nhau.", "No trophies yet: the areas are tied.") if max(values)==min(values) else tr("Có bảng xếp hạng, nhưng không cần tổ chức lễ trao huy chương.", "A leaderboard, yes. A medal ceremony, probably not.")
+        return tr("Ban tổ chức chuẩn bị cúp rồi. Nhiệt kế bảo: ‘Chia đều đi!’", "The organisers brought a trophy. The thermometers said: ‘You’re going to have to share it.’") if max(values)==min(values) else tr("Có bảng xếp hạng rồi. Giải thưởng? Một chỗ ngồi dưới quạt.", "We have a leaderboard. The prize? A seat under the fan.")
     if "history" in intents or "annual" in intents:
         changes=[h["indicators"].get("seven_day_change_c") for h in e["history"].values()]
         if not changes or any(v is None for v in changes):return None
-        return tr("Thời tiết cũng có lịch sử riêng, chỉ là không cần viết nhật ký.", "Weather has a diary of its own; the numbers do the writing.")
+        return tr("Nhiệt kế có nhật ký hẳn hoi. Tôi thì đến thứ Hai còn chẳng nhớ mình ăn gì.", "The thermometer keeps a journal. I can barely remember what I had for lunch on Monday.")
     if len(rows)!=1:return None
     r=rows[0];temp=r.get("temperature_2m");feel=r.get("apparent_temperature");humidity=r.get("relative_humidity_2m")
     if "weather" not in used or temp is None:return None
+    fields={"temperature":"temperature_2m","humidity":"relative_humidity_2m","rain":"precipitation","wind":"wind_speed_10m","cloud":"cloud_cover"}
+    if any(r.get(fields[t]) is None for t in topics if t in fields):return None
     if "rain" in topics:
         rain=r.get("precipitation")
         if rain is None or rain>=2:return None
-        return tr("Áo mưa vẫn nên ở danh sách dự phòng, chứ không phải lên lịch đi diễn.", "The raincoat can stay on standby, not centre stage.") if rain==0 else tr("Có vẻ chiếc áo mưa đã được nhắc tên.", "Looks like the raincoat has been called up.")
+        return tr("Áo mưa đang ở chế độ chờ. Lương nhận bằng… diện tích trong cốp xe.", "The raincoat is on standby, getting paid in scooter storage space.") if rain==0 else tr("Áo mưa nghe chữ ‘mưa’ là bật dậy: ‘Cuối cùng cũng đến lượt tôi!’", "The raincoat heard the word “rain” and jumped up: “Finally, my turn!”")
     if "humidity" in topics and "temperature" not in topics and humidity is not None:
-        return tr("Sài Gòn đôi lúc giống một phòng xông hơi không cần vé.", "Sometimes Saigon feels like a steam room without an admission ticket.") if humidity>=75 and temp>=28 else tr("Độ ẩm cũng có tiếng nói riêng trong cảm giác nóng lạnh.", "Humidity gets a vote in how the weather feels, too.")
+        return tr("Ra khỏi nhà với tóc vừa chải xong. Độ ẩm nhìn cái lược: ‘Để tôi lo phần còn lại.’", "You leave home with your hair perfectly combed. Humidity looks at the comb: “I’ll take it from here.”") if humidity>=75 and temp>=28 else tr("Cứ tưởng nhiệt độ làm hết việc. Độ ẩm đứng sau: ‘Xin lỗi, tôi cũng có tên trong nhóm nhé.’", "Temperature gets all the credit. Humidity is in the back saying, “Excuse me, I’m in this group project too.”")
     if "wind" in topics and r.get("wind_speed_10m") is not None:
-        return tr("Gió là chiếc quạt miễn phí của thành phố — chỉ có điều không có nút chỉnh tốc độ.", "Wind is the city's free fan, just without a speed dial.")
+        return tr("Gió là quạt miễn phí của thành phố. Muốn chỉnh tốc độ? Chúc bạn tìm được cái điều khiển.", "Wind is the city’s free fan. Want to change the speed? Good luck finding the remote.")
     if "cloud" in topics and r.get("cloud_cover") is not None:
-        return tr("Mây đang tự quyết phần trang trí bầu trời.", "The clouds have taken charge of decorating the sky.")
+        return tr("Mây tự làm thiết kế nội thất cho bầu trời. Không thấy ai được duyệt bản vẽ.", "Clouds are doing the sky’s interior design. Nobody seems to have approved the plans.")
     if (not topics or "temperature" in topics) and feel is not None and 29<=temp<34 and feel<38:
-        return tr("Sài Gòn hôm nay có vẻ thích chế độ 'ấm áp', nhưng hơi nhiệt tình.", "Saigon seems to have selected the 'warm' setting with a little too much enthusiasm.")
+        return tr("Sài Gòn: ‘Hôm nay chỉ hơi ấm thôi.’ Cái áo thun: ‘Chúng ta cần nói chuyện.’", "Saigon: “Just a little warm today.” Your T-shirt: “We need to talk.”")
     if (not topics or "temperature" in topics) and feel is not None and 23<=temp<29 and feel<32:
-        return tr("Nhiệt kế hôm nay có vẻ đang khá thư thái.", "The thermometer is having a rather relaxed day.")
+        return tr("Nhiệt kế hôm nay: ‘Tôi làm việc trong hòa bình.’ Cái quạt: ‘Vậy cho tôi xin nghỉ trưa nhé!’", "The thermometer: “A peaceful shift today.” The fan: “Great. Can I take lunch now?”")
     return None
 
 
