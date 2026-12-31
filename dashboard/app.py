@@ -289,9 +289,10 @@ elif page=="About me":
         with story:
             st.title("Phạm Đình Nghị")
             st.caption("Student developer · Ho Chi Minh City, Vietnam")
-            st.markdown('<div class="about-lead">It started with a few steps between the road and a front door.</div>',unsafe_allow_html=True)
-            st.write("When you grow up in Ho Chi Minh City, you stop noticing a lot of things. Flooded alleys, jammed corners, heat coming off the asphalt. It just feels like part of living here. I did not think much about it either, until I was drawing street layouts for the Green City project and got stuck on something small: the narrow strip where the pavement ends and someone's house actually starts.")
-            st.write("Then I saw a photo of a man on Đặng Thùy Trâm Street. The road outside had been raised to keep water out, so his living room ended up below street level. Every evening he had to hold the brake just to keep his motorbike from sliding down into his own house. I kept thinking about how tiring that must be to do every single day. I tried sketching a ramp, a different doorway, anything that might make it easier. Halfway through, I put the pencil down. I honestly did not know enough about load, concrete, or how an old wall behaves to pretend my drawing would work in real life. It felt unfair to fix someone's home on paper when I did not even understand what was holding it up.")
+            st.markdown('<div class="about-lead">The street I pass on my way to school</div>',unsafe_allow_html=True)
+            st.write("For twelve years, my route to school has taken me past Đào Trí Street in Ho Chi Minh City. I've seen it flood. I keep coming back to a question about the homes along a flooded street. How do you keep water out without making it harder for people to get in?")
+            st.write("For Green City, I drew street layouts and traced walking routes right up to the front doors of homes and shops. That last stretch between the pavement and the door became the part I wanted to understand better.")
+            st.write("In Urban Pulse, I tried a simple calculation. If the ceiling stays put, every centimetre I raise the floor gives me one more centimetre above a fixed water level and one less centimetre of headroom. The flood page lets you try different heights for the floor and the entrance and see what changes. The numbers are examples, not measurements from Đào Trí Street.")
         with portrait:
             st.image(str(ROOT/"dashboard/assets/nghi-school-corridor.webp"),caption="A moment at school.",width="stretch")
         st.markdown('<div class="about-rule"></div>',unsafe_allow_html=True)
