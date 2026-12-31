@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 set "PYTHON_EXE=%~dp0..\.venv\Scripts\python.exe"
 if not exist "%PYTHON_EXE%" goto localvenv
-"%PYTHON_EXE%" -c "import fastapi, uvicorn, streamlit, pandas, plotly" >nul 2>&1
+"%PYTHON_EXE%" -c "import fastapi, uvicorn, streamlit, pandas, plotly, pydeck; assert tuple(map(int, streamlit.__version__.split('.')[:2])) >= (1,69)" >nul 2>&1
 if not errorlevel 1 goto launch
 :localvenv
 set "PYTHON_EXE=%~dp0.venv\Scripts\python.exe"
@@ -16,12 +16,12 @@ if errorlevel 1 (
 )
 if errorlevel 1 goto failed
 :verify
-"%PYTHON_EXE%" -c "import fastapi, uvicorn, streamlit, pandas, plotly" >nul 2>&1
+"%PYTHON_EXE%" -c "import fastapi, uvicorn, streamlit, pandas, plotly, pydeck; assert tuple(map(int, streamlit.__version__.split('.')[:2])) >= (1,69)" >nul 2>&1
 if not errorlevel 1 goto launch
 "%PYTHON_EXE%" -m pip install -r requirements.txt
 if errorlevel 1 goto failed
 :launch
-"%PYTHON_EXE%" launch.py
+"%PYTHON_EXE%" launch.py %*
 if errorlevel 1 goto failed
 exit /b 0
 :failed

@@ -261,3 +261,34 @@ def period_change(daily,site,days=7):
 def threshold_hours(rows,field,threshold):
     values=[v for r in rows if (v:=number(r.get(field))) is not None]
     return {"above":sum(v>=threshold for v in values),"available":len(values)}
+
+
+def adaptation_frontier(road, floor, sill, depth, clearance,
+                        minimum_clearance, target_margin, maximum_floor_raise,
+                        maximum_barrier, step=5):
+    """Enumerate illustrative floor-rise / threshold trade-offs under user assumptions.
+
+    At every sampled floor rise, compute the minimum additional barrier needed
+    for the chosen geometric margin. This is not a feasible building design.
+    """
+    flood_scenario(road, floor, sill, depth, 0, 0, clearance)
+    values=(minimum_clearance,target_margin,maximum_floor_raise,maximum_barrier,step)
+    if any(number(x,0) is None for x in values) or minimum_clearance<=0 or step<=0:
+        raise ValueError("Provide finite non-negative assumptions and positive clearance and step.")
+    if maximum_floor_raise / step > 1000:
+        raise ValueError("Limit the exploratory grid to 1,001 steps.")
+    rises=[i*step for i in range(math.floor(maximum_floor_raise/step)+1)]
+    if rises[-1]<maximum_floor_raise:
+        rises.append(maximum_floor_raise)
+    rows=[]
+    for rise in rises:
+        remaining=clearance-rise
+        threshold=floor+sill+rise
+        required=max(0,road+depth+target_margin-threshold)
+        clearance_ok=remaining>=minimum_clearance and remaining>0
+        barrier_ok=required<=maximum_barrier
+        rows.append({"floor_raise_cm":rise,"remaining_clearance_cm":round(remaining,3),
+                     "minimum_additional_barrier_cm":round(required,3),
+                     "clearance_assumption_met":clearance_ok,"barrier_limit_met":barrier_ok,
+                     "both_geometric_constraints_met":clearance_ok and barrier_ok})
+    return rows

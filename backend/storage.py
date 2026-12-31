@@ -7,6 +7,8 @@ import sqlite3
 import time
 from pathlib import Path
 from contextlib import closing
+from collections import deque
+from threading import Lock
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE_DB = Path(os.environ.get("URBAN_PULSE_CACHE_DB", str(ROOT / "data" / "environment_cache.sqlite3")))
@@ -18,7 +20,21 @@ LEGACY_DB = Path(os.environ.get("URBAN_PULSE_LEGACY_DB", str(
 )))
 
 
+def _receipt(source, saved, payload, serialized):
+    if not isinstance(payload,list) or not all(isinstance(x,dict) for x in payload):
+        return None
+    # A source may provide current data without an hourly block.
+    count=sum(len((x.get("hourly") or {}).get("time", [])) for x in payload)
+    return (source,saved,len(payload),count,hashlib.sha256(serialized.encode("utf-8")).hexdigest())
+
+
+def _receipt_record(row):
+    return {"source":row[0].split(":")[-1],"retrieved_utc":datetime.fromtimestamp(row[1],timezone.utc).isoformat(),
+            "locations":row[2],"hourly_timestamps":row[3],"sha256":row[4]}
+
+
 class Cache:
+    storage_mode = "sqlite"
     def __init__(self, path=CACHE_DB):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -43,18 +59,56 @@ class Cache:
         with closing(sqlite3.connect(self.path, timeout=5)) as c, c:
             c.execute("INSERT INTO responses VALUES (?, ?, ?) ON CONFLICT(source) DO UPDATE SET saved_at=excluded.saved_at, payload=excluded.payload",
                       (source, saved, serialized))
-            if isinstance(payload, list) and all(isinstance(x, dict) for x in payload):
-                count = sum(len(x.get("hourly", {}).get("time", [])) for x in payload)
-                c.execute("INSERT INTO fetch_log(source,saved_at,locations,hourly_timestamps,sha256) VALUES (?,?,?,?,?)",
-                          (source, saved, len(payload), count, hashlib.sha256(serialized.encode("utf-8")).hexdigest()))
+            receipt=_receipt(source,saved,payload,serialized)
+            if receipt:
+                c.execute("INSERT INTO fetch_log(source,saved_at,locations,hourly_timestamps,sha256) VALUES (?,?,?,?,?)",receipt)
                 c.execute("DELETE FROM fetch_log WHERE id NOT IN (SELECT id FROM fetch_log ORDER BY id DESC LIMIT 200)")
         return saved
 
     def recent_fetches(self, limit=12):
         with closing(sqlite3.connect(self.path, timeout=5)) as c:
             rows = c.execute("SELECT source,saved_at,locations,hourly_timestamps,sha256 FROM fetch_log ORDER BY id DESC LIMIT ?", (min(max(int(limit),1),200),)).fetchall()
-        return [{"source": r[0].split(":")[-1], "retrieved_utc": datetime.fromtimestamp(r[1],timezone.utc).isoformat(),
-                 "locations": r[2], "hourly_timestamps": r[3], "sha256": r[4]} for r in rows]
+        return [_receipt_record(r) for r in rows]
+
+
+class MemoryCache:
+    """Bounded process-local fallback when the deployment filesystem is read-only."""
+    storage_mode = "memory"
+
+    def __init__(self):
+        self._entries={}
+        self._receipts=deque(maxlen=200)
+        self._lock=Lock()
+
+    def get(self,source):
+        with self._lock:
+            entry=self._entries.get(source)
+            return (entry[0],json.loads(entry[1])) if entry else None
+
+    def put(self,source,payload):
+        saved=time.time()
+        serialized=json.dumps(payload,allow_nan=False)
+        receipt=_receipt(source,saved,payload,serialized)
+        with self._lock:
+            self._entries[source]=(saved,serialized)
+            # Only the two current, independently versioned sources are expected.
+            while len(self._entries)>8:
+                self._entries.pop(next(iter(self._entries)))
+            if receipt:
+                self._receipts.appendleft(receipt)
+        return saved
+
+    def recent_fetches(self,limit=12):
+        with self._lock:
+            return [_receipt_record(r) for r in list(self._receipts)[:min(max(int(limit),1),200)]]
+
+
+def create_cache(path=CACHE_DB):
+    """Keep the existing SQLite database untouched if opening it fails."""
+    try:
+        return Cache(path)
+    except (OSError,sqlite3.Error):
+        return MemoryCache()
 
 
 def legacy_audit(path=LEGACY_DB):

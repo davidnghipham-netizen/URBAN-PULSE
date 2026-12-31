@@ -2,10 +2,15 @@
 from urllib.request import urlopen
 from statistics import median
 from pathlib import Path
+import argparse
 import json
 import time
 
-URL = "http://127.0.0.1:8010/snapshot?days=30"
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--api-port",type=int,default=8010)
+args=parser.parse_args()
+if not 1<=args.api_port<=65535: parser.error("Port must be in 1..65535")
+URL = f"http://127.0.0.1:{args.api_port}/snapshot?days=30"
 results = []
 for i in range(6):
     t = time.perf_counter()
