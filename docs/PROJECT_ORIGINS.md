@@ -5,7 +5,9 @@ Urban Pulse was initiated by Phạm Đình Nghị, a high-school student in Ho C
 The building-adaptation module grew from two student-led activities and observations:
 
 - **Green City (September–November 2026):** alternative street layouts and pedestrian routes in Ho Chi Minh City without widening existing roads.
-- **Entrance geometry:** the problem of a raised street leaving a home below road level, inspired by a reported case on Đặng Thùy Trâm Street. The software explores relative levels and retained clear ceiling height, rather than asserting a real-world design.
+- **Flooding on Đào Trí Street:** For twelve years, Phạm Đình Nghị has passed Đào Trí Street on his way to school in Ho Chi Minh City. Seeing the street flood led him to ask how families could keep water out without making it harder to enter their homes.
+
+The flood module explores one part of that question. With the ceiling and water level fixed, every centimetre added to the floor height gains a centimetre of clearance above the water and costs a centimetre of headroom. The values are illustrative and do not represent measurements taken on Đào Trí Street.
 
 The student established the research direction, project scope and questions and performed local validation. AI assistance was used to implement, review, test, document and polish later versions. The repository history records the software changes; no assertion is made that the complete codebase was independently hand-written without assistance.
 
